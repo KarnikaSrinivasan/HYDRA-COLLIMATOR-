@@ -7,11 +7,15 @@
   const level1Guide = document.getElementById("level1-guide");
   const levelCompleteModal = document.getElementById("level-complete-modal");
   const gameOverModal = document.getElementById("game-over-modal");
+  const pauseModal = document.getElementById("pause-modal");
   const gameOverReasonEl = document.getElementById("gameover-reason");
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
   const btnRestartLevel = document.getElementById("btn-restart-level");
   const btnGameOverMenu = document.getElementById("btn-gameover-menu");
+  const btnResumeModal = document.getElementById("btn-resume-modal");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const chuteARateEl = document.getElementById("chute-a-rate");
@@ -1075,6 +1079,18 @@
     gameOver = false;
     collapseTimer = 0;
     if (gameOverModal) gameOverModal.classList.add("hidden");
+    if (pauseModal) pauseModal.classList.add("hidden");
+
+    // Reset all particles cleanly
+    for (const pt of particles) {
+      pt.t = Math.random();
+    }
+    for (const bp of beamParticles) {
+      bp.x = -9999;
+      bp.y = -9999;
+      bp.life = bp.maxLife;
+    }
+
     paused = false;
     btnPause.textContent = "PAUSE";
     updateHUD();
@@ -1213,6 +1229,15 @@
     }
   });
 
+  function togglePause() {
+    if (inMenu || gameOver || level1Completed || level2Completed) return;
+    paused = !paused;
+    btnPause.textContent = paused ? "RESUME" : "PAUSE";
+    if (pauseModal) {
+      pauseModal.classList.toggle("hidden", !paused);
+    }
+  }
+
   // Keyboard interaction (smooth movement with Arrow keys or WASD)
   window.addEventListener("keydown", (e) => {
     if (inMenu) return;
@@ -1222,11 +1247,10 @@
       e.preventDefault();
     }
 
-    if (e.code === "Space") {
-      paused = !paused;
-      btnPause.textContent = paused ? "RESUME" : "PAUSE";
+    if (e.code === "Escape" || e.code === "Space") {
+      togglePause();
     } else if (e.key === "r" || e.key === "R") {
-      resetAll();
+      startLevel(currentLevel);
     } else if (e.key === "Enter" && selectedNodeIndex !== -1) {
       toggleNode(selectedNodeIndex);
       playClickSound();
@@ -1383,17 +1407,26 @@
     if (soundEnabled) playClickSound();
   });
 
+  if (btnResumeModal) {
+    btnResumeModal.addEventListener("click", togglePause);
+  }
+  if (btnPauseRestart) {
+    btnPauseRestart.addEventListener("click", () => startLevel(currentLevel));
+  }
+  if (btnPauseMenu) {
+    btnPauseMenu.addEventListener("click", showMainMenu);
+  }
+
   btnMenu.addEventListener("click", showMainMenu);
 
   btnPause.addEventListener("click", () => {
     playClickSound();
-    paused = !paused;
-    btnPause.textContent = paused ? "RESUME" : "PAUSE";
+    togglePause();
   });
 
   btnReset.addEventListener("click", () => {
     playClickSound();
-    resetAll();
+    startLevel(currentLevel);
   });
 
   window.addEventListener("resize", resize);
