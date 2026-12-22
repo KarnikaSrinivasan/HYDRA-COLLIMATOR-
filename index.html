@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HYDRA COLLIMATOR — 2D Aqueduct Environment</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <span class="brand-dot"></span>
+        <h1>HYDRA COLLIMATOR</h1>
+        <span class="hud-subtitle">BRAIDED DELTA AQUEDUCT</span>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric">
+          <span class="metric-label">FLOW RATE</span>
+          <span id="flow-rate" class="metric-value">100%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">ACTIVE CHANNELS</span>
+          <span id="active-channels" class="metric-value">6 / 6</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">PARTICLES</span>
+          <span id="particle-count" class="metric-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button id="btn-pause" class="hud-btn" title="Space: Pause/Resume">PAUSE</button>
+        <button id="btn-reset" class="hud-btn" title="R: Reset Valves">RESET</button>
+      </div>
+    </header>
+
+    <main class="viewport-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div class="hud-footer">
+        <span><strong>MOUSE:</strong> Hover &amp; Click junction valves to route flow</span>
+        <span class="sep">|</span>
+        <span><strong>KEYBOARD:</strong> <kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Select Valve · <kbd>Enter</kbd> Toggle · <kbd>Space</kbd> Pause · <kbd>R</kbd> Reset</span>
+      </div>
+    </main>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

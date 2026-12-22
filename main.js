@@ -1,0 +1,441 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const flowRateEl = document.getElementById("flow-rate");
+  const activeChannelsEl = document.getElementById("active-channels");
+  const particleCountEl = document.getElementById("particle-count");
+  const btnPause = document.getElementById("btn-pause");
+  const btnReset = document.getElementById("btn-reset");
+
+  let width = 0;
+  let height = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let paused = false;
+  let time = 0;
+
+  const mouse = { x: -1000, y: -1000, active: false };
+  let selectedNodeIndex = 0;
+  let hoveredNodeIndex = -1;
+
+  // Starfield for space-themed surroundings
+  const stars = Array.from({ length: 140 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: Math.random() * 1.4 + 0.3,
+    twinkle: Math.random() * Math.PI * 2,
+    speed: 0.4 + Math.random() * 1.2,
+  }));
+
+  // Normalized (0..1) coordinates for the braided delta aqueduct
+  // Left intake -> braided central channels -> right collimator outflow
+  const nodeDefs = [
+    { id: "N0", nx: 0.12, ny: 0.50, label: "INTAKE", fixed: true, active: true },
+    { id: "N1", nx: 0.32, ny: 0.28, label: "VALVE A", fixed: false, active: true },
+    { id: "N2", nx: 0.34, ny: 0.50, label: "VALVE B", fixed: false, active: true },
+    { id: "N3", nx: 0.32, ny: 0.72, label: "VALVE C", fixed: false, active: true },
+    { id: "N4", nx: 0.58, ny: 0.24, label: "VALVE D", fixed: false, active: true },
+    { id: "N5", nx: 0.56, ny: 0.50, label: "VALVE E", fixed: false, active: true },
+    { id: "N6", nx: 0.58, ny: 0.76, label: "VALVE F", fixed: false, active: true },
+    { id: "N7", nx: 0.88, ny: 0.50, label: "COLLIMATOR", fixed: true, active: true },
+  ];
+
+  // Braided channels (cubic Bezier control offsets)
+  const channelDefs = [
+    { from: 0, to: 1, c1x: 0.20, c1y: 0.46, c2x: 0.24, c2y: 0.28, width: 14 },
+    { from: 0, to: 2, c1x: 0.20, c1y: 0.50, c2x: 0.26, c2y: 0.50, width: 16 },
+    { from: 0, to: 3, c1x: 0.20, c1y: 0.54, c2x: 0.24, c2y: 0.72, width: 14 },
+
+    // Braided cross-links
+    { from: 1, to: 4, c1x: 0.44, c1y: 0.22, c2x: 0.48, c2y: 0.24, width: 12 },
+    { from: 1, to: 5, c1x: 0.44, c1y: 0.32, c2x: 0.46, c2y: 0.48, width: 10 },
+    { from: 2, to: 4, c1x: 0.43, c1y: 0.44, c2x: 0.48, c2y: 0.30, width: 10 },
+    { from: 2, to: 5, c1x: 0.44, c1y: 0.50, c2x: 0.48, c2y: 0.50, width: 14 },
+    { from: 2, to: 6, c1x: 0.43, c1y: 0.56, c2x: 0.48, c2y: 0.70, width: 10 },
+    { from: 3, to: 5, c1x: 0.44, c1y: 0.68, c2x: 0.46, c2y: 0.52, width: 10 },
+    { from: 3, to: 6, c1x: 0.44, c1y: 0.78, c2x: 0.48, c2y: 0.76, width: 12 },
+
+    // Convergence to collimator
+    { from: 4, to: 7, c1x: 0.72, c1y: 0.24, c2x: 0.78, c2y: 0.44, width: 13 },
+    { from: 5, to: 7, c1x: 0.70, c1y: 0.50, c2x: 0.78, c2y: 0.50, width: 16 },
+    { from: 6, to: 7, c1x: 0.72, c1y: 0.76, c2x: 0.78, c2y: 0.56, width: 13 },
+  ];
+
+  // Mechanical islands / pylons between braided channels
+  const structures = [
+    { nx: 0.45, ny: 0.38, r: 22 },
+    { nx: 0.45, ny: 0.62, r: 22 },
+    { nx: 0.71, ny: 0.37, r: 18 },
+    { nx: 0.71, ny: 0.63, r: 18 },
+  ];
+
+  // Particle pool
+  const MAX_PARTICLES = 360;
+  const particles = Array.from({ length: MAX_PARTICLES }, (_, i) => ({
+    channelIdx: i % channelDefs.length,
+    t: Math.random(),
+    speed: 0.14 + Math.random() * 0.14,
+    offset: (Math.random() - 0.5) * 0.55,
+    size: 1.4 + Math.random() * 2.2,
+    hue: Math.random() > 0.35 ? "#00f0ff" : "#3b82f6",
+  }));
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function toPx(nx, ny) {
+    return { x: nx * width, y: ny * height };
+  }
+
+  function cubicBezier(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    const tt = t * t;
+    const uu = u * u;
+    const uuu = uu * u;
+    const ttt = tt * t;
+    return {
+      x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+      y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+    };
+  }
+
+  function isChannelActive(ch) {
+    return nodeDefs[ch.from].active && nodeDefs[ch.to].active;
+  }
+
+  function drawSpaceBackground() {
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      width * 0.05,
+      width * 0.5,
+      height * 0.5,
+      width * 0.85
+    );
+    grad.addColorStop(0, "#08142b");
+    grad.addColorStop(0.55, "#050b19");
+    grad.addColorStop(1, "#02040a");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle orbital grid
+    ctx.strokeStyle = "rgba(0, 229, 255, 0.04)";
+    ctx.lineWidth = 1;
+    const gridSize = 48;
+    ctx.beginPath();
+    for (let x = 0; x < width; x += gridSize) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = 0; y < height; y += gridSize) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+
+    // Twinkling stars
+    for (const s of stars) {
+      const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * s.speed + s.twinkle));
+      ctx.fillStyle = `rgba(180, 225, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawMechanicalStructures() {
+    // Intake & Collimator outer frames
+    const intake = toPx(nodeDefs[0].nx, nodeDefs[0].ny);
+    const coll = toPx(nodeDefs[7].nx, nodeDefs[7].ny);
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(0, 229, 255, 0.25)";
+    ctx.fillStyle = "rgba(10, 22, 46, 0.85)";
+    ctx.lineWidth = 2;
+
+    // Left intake bulkhead
+    ctx.beginPath();
+    ctx.roundRect(intake.x - 42, intake.y - 68, 64, 136, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Right collimator housing
+    ctx.beginPath();
+    ctx.roundRect(coll.x - 22, coll.y - 68, 64, 136, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mechanical pylons between channels
+    for (const st of structures) {
+      const p = toPx(st.nx, st.ny);
+      ctx.fillStyle = "#0a1529";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner mechanical ring
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, st.r * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawChannels() {
+    for (const ch of channelDefs) {
+      const p0 = toPx(nodeDefs[ch.from].nx, nodeDefs[ch.from].ny);
+      const p1 = toPx(ch.c1x, ch.c1y);
+      const p2 = toPx(ch.c2x, ch.c2y);
+      const p3 = toPx(nodeDefs[ch.to].nx, nodeDefs[ch.to].ny);
+      const active = isChannelActive(ch);
+
+      ctx.save();
+      ctx.lineCap = "round";
+
+      // Outer mechanical trench
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+      ctx.strokeStyle = "#060e1f";
+      ctx.lineWidth = ch.width + 8;
+      ctx.stroke();
+
+      // Trench rim
+      ctx.strokeStyle = active ? "rgba(0, 229, 255, 0.28)" : "rgba(70, 95, 130, 0.22)";
+      ctx.lineWidth = ch.width + 2;
+      ctx.stroke();
+
+      // Water-like glowing fluid core
+      ctx.strokeStyle = active ? "rgba(0, 140, 255, 0.35)" : "rgba(20, 35, 60, 0.35)";
+      ctx.lineWidth = ch.width - 2;
+      ctx.stroke();
+
+      if (active) {
+        // Animated cyan energy stream
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.55)";
+        ctx.lineWidth = Math.max(2, ch.width * 0.28);
+        ctx.setLineDash([18, 22]);
+        ctx.lineDashOffset = -time * 55;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function updateAndDrawParticles(dt) {
+    let visibleCount = 0;
+
+    for (const pt of particles) {
+      const ch = channelDefs[pt.channelIdx];
+      if (!isChannelActive(ch)) continue;
+
+      visibleCount++;
+      if (!paused) {
+        pt.t += pt.speed * dt;
+        if (pt.t > 1) pt.t -= 1;
+      }
+
+      const p0 = toPx(nodeDefs[ch.from].nx, nodeDefs[ch.from].ny);
+      const p1 = toPx(ch.c1x, ch.c1y);
+      const p2 = toPx(ch.c2x, ch.c2y);
+      const p3 = toPx(nodeDefs[ch.to].nx, nodeDefs[ch.to].ny);
+
+      const pos = cubicBezier(p0, p1, p2, p3, pt.t);
+      const px = pos.x;
+      const py = pos.y + pt.offset * (ch.width * 0.5);
+
+      ctx.save();
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = pt.hue;
+      ctx.fillStyle = pt.hue;
+      ctx.beginPath();
+      ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright white core
+      ctx.fillStyle = "#e6ffff";
+      ctx.beginPath();
+      ctx.arc(px, py, pt.size * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    particleCountEl.textContent = visibleCount;
+  }
+
+  function drawNodes() {
+    nodeDefs.forEach((node, idx) => {
+      const p = toPx(node.nx, node.ny);
+      const isHovered = idx === hoveredNodeIndex;
+      const isSelected = idx === selectedNodeIndex && !node.fixed;
+      const radius = node.fixed ? 18 : 13;
+
+      ctx.save();
+
+      // Selection / hover halo
+      if (isHovered || isSelected) {
+        ctx.strokeStyle = "#00f0ff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius + 7 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Node body
+      ctx.fillStyle = node.active ? "#0b2747" : "#151b2b";
+      ctx.strokeStyle = node.active ? "#00e5ff" : "#4b5e7a";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner core
+      ctx.fillStyle = node.active ? "#00f0ff" : "#324158";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label
+      ctx.fillStyle = node.active ? "#bfefff" : "#6b7d99";
+      ctx.font = "600 10px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(node.label, p.x, p.y - radius - 10);
+
+      ctx.restore();
+    });
+  }
+
+  function drawMouseReticle() {
+    if (!mouse.active) return;
+    ctx.save();
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, 16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function updateHUD() {
+    const activeCount = channelDefs.filter(isChannelActive).length;
+    activeChannelsEl.textContent = `${activeCount} / ${channelDefs.length}`;
+    const pct = Math.round((activeCount / channelDefs.length) * 100);
+    flowRateEl.textContent = `${pct}%`;
+  }
+
+  function toggleNode(idx) {
+    const node = nodeDefs[idx];
+    if (!node || node.fixed) return;
+    node.active = !node.active;
+    updateHUD();
+  }
+
+  function resetAll() {
+    nodeDefs.forEach((n) => (n.active = true));
+    paused = false;
+    btnPause.textContent = "PAUSE";
+    updateHUD();
+  }
+
+  // Mouse interaction
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+    mouse.active = true;
+
+    hoveredNodeIndex = -1;
+    for (let i = 0; i < nodeDefs.length; i++) {
+      if (nodeDefs[i].fixed) continue;
+      const p = toPx(nodeDefs[i].nx, nodeDefs[i].ny);
+      const dist = Math.hypot(mouse.x - p.x, mouse.y - p.y);
+      if (dist <= 22) {
+        hoveredNodeIndex = i;
+        break;
+      }
+    }
+    canvas.style.cursor = hoveredNodeIndex !== -1 ? "pointer" : "crosshair";
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    mouse.active = false;
+    hoveredNodeIndex = -1;
+  });
+
+  canvas.addEventListener("click", () => {
+    if (hoveredNodeIndex !== -1) {
+      selectedNodeIndex = hoveredNodeIndex;
+      toggleNode(hoveredNodeIndex);
+    }
+  });
+
+  // Keyboard interaction
+  window.addEventListener("keydown", (e) => {
+    const editableIndices = nodeDefs
+      .map((n, i) => (n.fixed ? -1 : i))
+      .filter((i) => i !== -1);
+
+    if (e.code === "Space") {
+      e.preventDefault();
+      paused = !paused;
+      btnPause.textContent = paused ? "RESUME" : "PAUSE";
+    } else if (e.key === "r" || e.key === "R") {
+      resetAll();
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      const pos = editableIndices.indexOf(selectedNodeIndex);
+      selectedNodeIndex = editableIndices[(pos + 1) % editableIndices.length];
+    } else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      const pos = editableIndices.indexOf(selectedNodeIndex);
+      selectedNodeIndex =
+        editableIndices[(pos - 1 + editableIndices.length) % editableIndices.length];
+    } else if (e.key === "Enter") {
+      toggleNode(selectedNodeIndex);
+    }
+  });
+
+  btnPause.addEventListener("click", () => {
+    paused = !paused;
+    btnPause.textContent = paused ? "RESUME" : "PAUSE";
+  });
+
+  btnReset.addEventListener("click", resetAll);
+
+  window.addEventListener("resize", resize);
+
+  // Main loop
+  let lastTs = performance.now();
+  function frame(ts) {
+    const dt = Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    if (!paused) time += dt;
+
+    drawSpaceBackground();
+    drawMechanicalStructures();
+    drawChannels();
+    updateAndDrawParticles(dt);
+    drawNodes();
+    drawMouseReticle();
+
+    requestAnimationFrame(frame);
+  }
+
+  // Initialize
+  selectedNodeIndex = 1;
+  resize();
+  updateHUD();
+  requestAnimationFrame(frame);
+})();
