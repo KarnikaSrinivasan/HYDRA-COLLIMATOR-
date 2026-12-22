@@ -884,7 +884,7 @@
         if (forwardProj <= 0) continue;
 
         const perpDist = Math.abs(dx * dirY - dy * dirX);
-        if (perpDist <= ap.radius * 0.85) {
+        if (perpDist <= ap.radius * 0.65) {
           ap.aligned = true;
           break;
         }
@@ -1084,6 +1084,8 @@
         createCollimator("COLLIMATOR A", 0.76, 0.30, 7, true),
         createCollimator("COLLIMATOR B", 0.76, 0.70, 8, false),
       ];
+      collimators[0].angle = 0.55;
+      collimators[1].angle = -0.55;
       channelDefs = [
         ...baseChannels,
         { from: 4, to: 7, c1x: 0.66, c1y: 0.22, c2x: 0.72, c2y: 0.28, width: 14 },
