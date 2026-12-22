@@ -4,6 +4,9 @@
 
   const hudBar = document.getElementById("hud-bar");
   const hudFooter = document.getElementById("hud-footer");
+  const level1Guide = document.getElementById("level1-guide");
+  const levelCompleteBanner = document.getElementById("level-complete-banner");
+  const btnNextLevel = document.getElementById("btn-next-level");
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const activeChannelsEl = document.getElementById("active-channels");
@@ -760,6 +763,14 @@
       const anyAligned = targetApertures.some((ap) => ap.aligned);
       alignmentStatusEl.textContent = anyAligned ? "ALIGNED" : "MISALIGNED";
       alignmentStatusEl.style.color = anyAligned ? "#00ffaa" : "#ff6b6b";
+
+      if (!inMenu && currentLevel === 1 && levelCompleteBanner) {
+        if (anyAligned) {
+          levelCompleteBanner.classList.remove("hidden");
+        } else {
+          levelCompleteBanner.classList.add("hidden");
+        }
+      }
     }
   }
 
@@ -945,6 +956,21 @@
     }
   }
 
+  function configureLevelApertures(level) {
+    targetApertures.length = 0;
+    if (level === 1) {
+      // Level 1: Guided beginner stage with one target aperture
+      targetApertures.push({ id: "TARGET APERTURE", nx: 0.92, ny: 0.28, radius: 24, aligned: false });
+    } else {
+      // Levels 2 & 3: Multiple target apertures
+      targetApertures.push(
+        { id: "APERTURE 1", nx: 0.92, ny: 0.24, radius: 22, aligned: false },
+        { id: "APERTURE 2", nx: 0.93, ny: 0.50, radius: 22, aligned: false },
+        { id: "APERTURE 3", nx: 0.92, ny: 0.76, radius: 22, aligned: false }
+      );
+    }
+  }
+
   function startLevel(level) {
     playClickSound();
     currentLevel = level;
@@ -954,6 +980,15 @@
     instructionsModal.classList.add("hidden");
     hudBar.classList.remove("hidden");
     hudFooter.classList.remove("hidden");
+
+    if (level1Guide) {
+      level1Guide.classList.toggle("hidden", level !== 1);
+    }
+    if (levelCompleteBanner) {
+      levelCompleteBanner.classList.add("hidden");
+    }
+
+    configureLevelApertures(level);
 
     const levelNames = {
       1: "LEVEL 1 — BRAIDED DELTA",
@@ -970,10 +1005,16 @@
     inMenu = true;
     hudBar.classList.add("hidden");
     hudFooter.classList.add("hidden");
+    if (level1Guide) level1Guide.classList.add("hidden");
+    if (levelCompleteBanner) levelCompleteBanner.classList.add("hidden");
     instructionsModal.classList.add("hidden");
     levelsModal.classList.add("hidden");
     mainMenu.classList.remove("hidden");
     resize();
+  }
+
+  if (btnNextLevel) {
+    btnNextLevel.addEventListener("click", () => startLevel(2));
   }
 
   btnPlay.addEventListener("click", () => startLevel(1));
