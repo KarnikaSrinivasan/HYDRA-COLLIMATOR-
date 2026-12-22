@@ -772,6 +772,51 @@
     }
   }
 
+  function computeChuteSupplies() {
+    if (currentLevel === 1) {
+      const active = channelDefs.filter((ch) => ch.to === 7 && isChannelActive(ch)).length;
+      return { chuteA: active > 0 ? 100 : 0, chuteB: 0, balanced: active > 0 };
+    }
+
+    const activeA = channelDefs.filter((ch) => ch.to === 7 && isChannelActive(ch)).length;
+    const activeB = channelDefs.filter((ch) => ch.to === 8 && isChannelActive(ch)).length;
+    const total = activeA + activeB;
+
+    if (total === 0) {
+      return { chuteA: 0, chuteB: 0, balanced: false };
+    }
+
+    const chuteA = Math.round((activeA / total) * 100);
+    const chuteB = 100 - chuteA;
+    const balanced = chuteA >= 35 && chuteB >= 35;
+    return { chuteA, chuteB, balanced };
+  }
+
+  function drawChuteSupplyHUD() {
+    if (currentLevel < 2 || inMenu) return;
+    const { chuteA, chuteB, balanced } = computeChuteSupplies();
+
+    ctx.save();
+    ctx.font = "700 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+
+    // Chute A readout
+    const pA = toPx(0.64, 0.16);
+    ctx.fillStyle = chuteA >= 35 ? "#00f0ff" : "#ff6b6b";
+    ctx.fillText(`CHUTE A SUPPLY: ${chuteA}%`, pA.x, pA.y);
+
+    // Chute B readout
+    const pB = toPx(0.64, 0.86);
+    ctx.fillStyle = chuteB >= 35 ? "#00f0ff" : "#ff6b6b";
+    ctx.fillText(`CHUTE B SUPPLY: ${chuteB}%`, pB.x, pB.y);
+
+    // Balance status
+    const pMid = toPx(0.64, 0.50);
+    ctx.fillStyle = balanced ? "#00ffaa" : "#fbbf24";
+    ctx.fillText(balanced ? "THROUGHPUT: BALANCED" : "THROUGHPUT: UNBALANCED", pMid.x - 10, pMid.y - 24);
+    ctx.restore();
+  }
+
   function updateHUD() {
     const activeCount = channelDefs.filter(isChannelActive).length;
     activeChannelsEl.textContent = `${activeCount} / ${channelDefs.length}`;
@@ -1163,6 +1208,7 @@
     updateAndDrawParticles(dt);
     updateAndDrawBeamParticles(dt);
     drawTargetApertures();
+    drawChuteSupplyHUD();
     drawNodes();
     drawMouseReticle();
 
