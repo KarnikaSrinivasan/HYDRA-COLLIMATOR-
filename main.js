@@ -48,6 +48,7 @@
   let unlockedLevel = 1;
   let level1Completed = false;
   let level2Completed = false;
+  let level3Completed = false;
   let gameOver = false;
   let collapseTimer = 0;
 
@@ -985,7 +986,7 @@
   }
 
   function updateHUD() {
-    const activeCount = channelDefs.filter(isChannelActive).length;
+    const activeCount = channelDefs.filter((ch, i) => isChannelActive(ch, i)).length;
     activeChannelsEl.textContent = `${activeCount} / ${channelDefs.length}`;
     const pct = Math.round((activeCount / channelDefs.length) * 100);
     flowRateEl.textContent = `${pct}%`;
@@ -1023,6 +1024,21 @@
         }
       }
 
+      if (!inMenu && currentLevel === 3 && balanced && alignedCount >= 3 && !level3Completed) {
+        level3Completed = true;
+        playLevelCompleteSound();
+        if (levelCompleteModal) {
+          const titleEl = levelCompleteModal.querySelector(".modal-title");
+          const msgEl = levelCompleteModal.querySelector(".menu-tagline");
+          if (titleEl) titleEl.textContent = "LEVEL 3 COMPLETED";
+          if (msgEl) msgEl.textContent = "All three apertures aligned and collimator core stabilized!";
+          if (btnNextLevel) {
+            btnNextLevel.textContent = "PLAY AGAIN";
+            btnNextLevel.onclick = () => startLevel(1);
+          }
+          levelCompleteModal.classList.remove("hidden");
+        }
+      }
       if (!inMenu && currentLevel === 2 && balanced && alignedCount >= 2 && !level2Completed) {
         level2Completed = true;
         unlockedLevel = Math.max(unlockedLevel, 3);
@@ -1354,7 +1370,10 @@
       level1Completed = false;
     } else if (level === 2) {
       level2Completed = false;
+    } else if (level === 3) {
+      level3Completed = false;
     }
+    if (btnNextLevel) btnNextLevel.textContent = "NEXT LEVEL";
 
     configureLevelApertures(level);
 
