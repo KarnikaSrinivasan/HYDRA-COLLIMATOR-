@@ -422,9 +422,23 @@
     }
   }
 
+  function updateFloodgates(dt) {
+    if (inMenu || paused || currentLevel < 2) return;
+    for (const g of floodgates) {
+      if (!g.dynamic) continue;
+      g.timer += dt;
+      const timeLeft = g.interval - g.timer;
+      g.warning = timeLeft <= 2.5 && timeLeft > 0;
+      if (g.timer >= g.interval) {
+        g.timer = 0;
+        g.warning = false;
+        g.closed = !g.closed;
+      }
+    }
+  }
+
   function drawFloodgates() {
     for (const g of floodgates) {
-      if (!g.closed) continue;
       const ch = channelDefs[g.channelIdx];
       if (!ch) continue;
 
@@ -437,33 +451,55 @@
       ctx.save();
       ctx.translate(pos.x, pos.y);
 
-      // Mechanical gate barrier
-      ctx.fillStyle = "#2b1218";
-      ctx.strokeStyle = "#ff4d4f";
-      ctx.lineWidth = 2.5;
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = "#ff4d4f";
-      ctx.beginPath();
-      ctx.roundRect(-10, -16, 20, 32, 4);
-      ctx.fill();
-      ctx.stroke();
+      if (g.warning) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 14);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.4 + 0.6 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
-      // Hazard stripe
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = "#fbbf24";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-6, -8);
-      ctx.lineTo(6, 8);
-      ctx.moveTo(6, -8);
-      ctx.lineTo(-6, 8);
-      ctx.stroke();
+      if (g.closed) {
+        // Mechanical gate barrier
+        ctx.fillStyle = "#2b1218";
+        ctx.strokeStyle = g.warning ? "#fbbf24" : "#ff4d4f";
+        ctx.lineWidth = 2.5;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = g.warning ? "#fbbf24" : "#ff4d4f";
+        ctx.beginPath();
+        ctx.roundRect(-10, -16, 20, 32, 4);
+        ctx.fill();
+        ctx.stroke();
 
-      // Label
-      ctx.fillStyle = "#ff9e9e";
-      ctx.font = "700 9px 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("FLOODGATE [BLOCKED]", 0, -22);
+        // Hazard stripe
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-6, -8);
+        ctx.lineTo(6, 8);
+        ctx.moveTo(6, -8);
+        ctx.lineTo(-6, 8);
+        ctx.stroke();
+
+        ctx.fillStyle = g.warning ? "#fde68a" : "#ff9e9e";
+        ctx.font = "700 9px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(g.warning ? "GATE OPENING..." : "FLOODGATE [BLOCKED]", 0, -22);
+      } else {
+        // Open / retracted gate
+        ctx.strokeStyle = g.warning ? "#fbbf24" : "#00ffaa";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = g.warning ? "#fde68a" : "#7dffcc";
+        ctx.font = "700 9px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(g.warning ? "GATE CLOSING..." : "FLOODGATE [OPEN]", 0, -20);
+      }
 
       ctx.restore();
     }
@@ -931,10 +967,10 @@
         { from: 6, to: 7, c1x: 0.72, c1y: 0.76, c2x: 0.78, c2y: 0.56, width: 13 },
       ];
     } else {
-      // Level 2+: Two output chutes feeding two independent collimators + mechanical floodgates
+      // Level 2+: Two output chutes feeding two independent collimators + active silted floodgates
       floodgates = [
-        { channelIdx: 4, t: 0.5, closed: true },
-        { channelIdx: 8, t: 0.5, closed: true },
+        { channelIdx: 4, t: 0.5, closed: true, dynamic: true, timer: 0, interval: 8.0, warning: false },
+        { channelIdx: 8, t: 0.5, closed: false, dynamic: true, timer: 4.0, interval: 8.0, warning: false },
       ];
       collimators = [
         createCollimator("COLLIMATOR A", 0.76, 0.30, 7, true),
@@ -1279,6 +1315,7 @@
     if (!paused) time += dt;
 
     updateCollimator(dt);
+    updateFloodgates(dt);
     checkBeamAlignment();
     updateHUD();
     drawSpaceBackground();
