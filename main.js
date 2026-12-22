@@ -5,8 +5,9 @@
   const hudBar = document.getElementById("hud-bar");
   const hudFooter = document.getElementById("hud-footer");
   const level1Guide = document.getElementById("level1-guide");
-  const levelCompleteBanner = document.getElementById("level-complete-banner");
+  const levelCompleteModal = document.getElementById("level-complete-modal");
   const btnNextLevel = document.getElementById("btn-next-level");
+  const btnCompleteMenu = document.getElementById("btn-complete-menu");
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const activeChannelsEl = document.getElementById("active-channels");
@@ -31,6 +32,8 @@
   let soundEnabled = true;
   let inMenu = true;
   let currentLevel = 1;
+  let unlockedLevel = 1;
+  let level1Completed = false;
 
   let width = 0;
   let height = 0;
@@ -764,11 +767,12 @@
       alignmentStatusEl.textContent = anyAligned ? "ALIGNED" : "MISALIGNED";
       alignmentStatusEl.style.color = anyAligned ? "#00ffaa" : "#ff6b6b";
 
-      if (!inMenu && currentLevel === 1 && levelCompleteBanner) {
-        if (anyAligned) {
-          levelCompleteBanner.classList.remove("hidden");
-        } else {
-          levelCompleteBanner.classList.add("hidden");
+      if (!inMenu && currentLevel === 1 && anyAligned && !level1Completed) {
+        level1Completed = true;
+        unlockedLevel = Math.max(unlockedLevel, 2);
+        updateLevelButtons();
+        if (levelCompleteModal) {
+          levelCompleteModal.classList.remove("hidden");
         }
       }
     }
@@ -984,8 +988,11 @@
     if (level1Guide) {
       level1Guide.classList.toggle("hidden", level !== 1);
     }
-    if (levelCompleteBanner) {
-      levelCompleteBanner.classList.add("hidden");
+    if (levelCompleteModal) {
+      levelCompleteModal.classList.add("hidden");
+    }
+    if (level === 1) {
+      level1Completed = false;
     }
 
     configureLevelApertures(level);
@@ -1006,15 +1013,28 @@
     hudBar.classList.add("hidden");
     hudFooter.classList.add("hidden");
     if (level1Guide) level1Guide.classList.add("hidden");
-    if (levelCompleteBanner) levelCompleteBanner.classList.add("hidden");
+    if (levelCompleteModal) levelCompleteModal.classList.add("hidden");
     instructionsModal.classList.add("hidden");
     levelsModal.classList.add("hidden");
     mainMenu.classList.remove("hidden");
+    updateLevelButtons();
     resize();
+  }
+
+  function updateLevelButtons() {
+    levelBtns.forEach((btn) => {
+      const lvl = Number(btn.dataset.level) || 1;
+      const locked = lvl > unlockedLevel;
+      btn.disabled = locked;
+      btn.classList.toggle("locked", locked);
+    });
   }
 
   if (btnNextLevel) {
     btnNextLevel.addEventListener("click", () => startLevel(2));
+  }
+  if (btnCompleteMenu) {
+    btnCompleteMenu.addEventListener("click", showMainMenu);
   }
 
   btnPlay.addEventListener("click", () => startLevel(1));
@@ -1095,6 +1115,7 @@
 
   // Initialize
   selectedNodeIndex = 1;
+  updateLevelButtons();
   resize();
   updateHUD();
   requestAnimationFrame(frame);

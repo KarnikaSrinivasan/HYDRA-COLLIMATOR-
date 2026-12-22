@@ -119,9 +119,16 @@
         <div class="guide-step"><strong>3. Align:</strong> Aim the beam into the glowing Target Aperture</div>
       </div>
 
-      <div id="level-complete-banner" class="complete-banner hidden">
-        <span>BEAM ALIGNED — LEVEL 1 COMPLETE!</span>
-        <button id="btn-next-level" class="hud-btn">NEXT LEVEL</button>
+      <div id="level-complete-modal" class="menu-overlay hidden">
+        <div class="modal-card">
+          <div class="menu-badge">ALIGNMENT VERIFIED</div>
+          <h3 class="modal-title" style="color: #00ffaa;">LEVEL 1 COMPLETED</h3>
+          <p class="menu-tagline">Particle rays successfully collimated into the target aperture.</p>
+          <div class="menu-buttons">
+            <button id="btn-next-level" class="menu-btn primary">NEXT LEVEL</button>
+            <button id="btn-complete-menu" class="menu-btn">MAIN MENU</button>
+          </div>
+        </div>
       </div>
 
       <div id="hud-footer" class="hud-footer hidden">
