@@ -1342,8 +1342,14 @@
     if (level === 1) {
       // Level 1: Guided beginner stage with one target aperture
       targetApertures.push({ id: "TARGET APERTURE", nx: 0.92, ny: 0.28, radius: 24, aligned: false });
+    } else if (level === 2) {
+      // Level 2: Two target apertures (Aperture 1 & Aperture 2)
+      targetApertures.push(
+        { id: "APERTURE 1", nx: 0.92, ny: 0.28, radius: 22, aligned: false },
+        { id: "APERTURE 2", nx: 0.92, ny: 0.72, radius: 22, aligned: false }
+      );
     } else {
-      // Levels 2 & 3: Multiple target apertures
+      // Level 3: Three target apertures
       targetApertures.push(
         { id: "APERTURE 1", nx: 0.92, ny: 0.24, radius: 22, aligned: false },
         { id: "APERTURE 2", nx: 0.93, ny: 0.50, radius: 22, aligned: false },
