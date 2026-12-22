@@ -185,7 +185,15 @@
     };
   }
 
-  function isChannelActive(ch) {
+  // Mechanical floodgate obstacles (active in Level 2+)
+  let floodgates = [];
+
+  function isChannelBlockedByGate(chIdx) {
+    return floodgates.some((g) => g.channelIdx === chIdx && g.closed);
+  }
+
+  function isChannelActive(ch, chIdx) {
+    if (chIdx !== undefined && isChannelBlockedByGate(chIdx)) return false;
     return nodeDefs[ch.from].active && nodeDefs[ch.to].active;
   }
 
@@ -273,12 +281,13 @@
   }
 
   function drawChannels() {
-    for (const ch of channelDefs) {
+    for (let i = 0; i < channelDefs.length; i++) {
+      const ch = channelDefs[i];
       const p0 = toPx(nodeDefs[ch.from].nx, nodeDefs[ch.from].ny);
       const p1 = toPx(ch.c1x, ch.c1y);
       const p2 = toPx(ch.c2x, ch.c2y);
       const p3 = toPx(nodeDefs[ch.to].nx, nodeDefs[ch.to].ny);
-      const active = isChannelActive(ch);
+      const active = isChannelActive(ch, i);
 
       ctx.save();
       ctx.lineCap = "round";
@@ -319,7 +328,7 @@
 
     for (const pt of particles) {
       const ch = channelDefs[pt.channelIdx];
-      if (!isChannelActive(ch)) continue;
+      if (!isChannelActive(ch, pt.channelIdx)) continue;
 
       visibleCount++;
       if (!paused) {
@@ -409,6 +418,53 @@
       ctx.beginPath();
       ctx.arc(bp.x, bp.y, bp.size * 0.45, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawFloodgates() {
+    for (const g of floodgates) {
+      if (!g.closed) continue;
+      const ch = channelDefs[g.channelIdx];
+      if (!ch) continue;
+
+      const p0 = toPx(nodeDefs[ch.from].nx, nodeDefs[ch.from].ny);
+      const p1 = toPx(ch.c1x, ch.c1y);
+      const p2 = toPx(ch.c2x, ch.c2y);
+      const p3 = toPx(nodeDefs[ch.to].nx, nodeDefs[ch.to].ny);
+      const pos = cubicBezier(p0, p1, p2, p3, g.t);
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+
+      // Mechanical gate barrier
+      ctx.fillStyle = "#2b1218";
+      ctx.strokeStyle = "#ff4d4f";
+      ctx.lineWidth = 2.5;
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = "#ff4d4f";
+      ctx.beginPath();
+      ctx.roundRect(-10, -16, 20, 32, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hazard stripe
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -8);
+      ctx.lineTo(6, 8);
+      ctx.moveTo(6, -8);
+      ctx.lineTo(-6, 8);
+      ctx.stroke();
+
+      // Label
+      ctx.fillStyle = "#ff9e9e";
+      ctx.font = "700 9px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FLOODGATE [BLOCKED]", 0, -22);
+
       ctx.restore();
     }
   }
@@ -866,6 +922,7 @@
   function resetAll() {
     nodeDefs.forEach((n) => (n.active = true));
     if (currentLevel === 1) {
+      floodgates = [];
       collimators = [createCollimator("COLLIMATOR", 0.82, 0.50, 7, true)];
       channelDefs = [
         ...baseChannels,
@@ -874,7 +931,11 @@
         { from: 6, to: 7, c1x: 0.72, c1y: 0.76, c2x: 0.78, c2y: 0.56, width: 13 },
       ];
     } else {
-      // Level 2+: Two output chutes feeding two independent collimators
+      // Level 2+: Two output chutes feeding two independent collimators + mechanical floodgates
+      floodgates = [
+        { channelIdx: 4, t: 0.5, closed: true },
+        { channelIdx: 8, t: 0.5, closed: true },
+      ];
       collimators = [
         createCollimator("COLLIMATOR A", 0.76, 0.30, 7, true),
         createCollimator("COLLIMATOR B", 0.76, 0.70, 8, false),
@@ -1223,6 +1284,7 @@
     drawSpaceBackground();
     drawMechanicalStructures();
     drawChannels();
+    drawFloodgates();
     updateAndDrawParticles(dt);
     updateAndDrawBeamParticles(dt);
     drawTargetApertures();
