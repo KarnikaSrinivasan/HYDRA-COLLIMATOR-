@@ -35,8 +35,20 @@
   let time = 0;
 
   const mouse = { x: -1000, y: -1000, active: false };
-  let selectedNodeIndex = 0;
+  const keysPressed = new Set();
+  let selectedNodeIndex = -1;
   let hoveredNodeIndex = -1;
+  let hoveredCollimator = false;
+
+  // Player-controlled Collimator state (no automatic movement)
+  const collimator = {
+    nx: 0.88,
+    ny: 0.50,
+    vx: 0,
+    vy: 0,
+    selected: true,
+    radius: 22,
+  };
 
   // Starfield for space-themed surroundings
   const stars = Array.from({ length: 140 }, () => ({
@@ -296,21 +308,79 @@
     particleCountEl.textContent = visibleCount;
   }
 
+  function updateCollimator(dt) {
+    if (inMenu || paused) return;
+
+    let ix = 0;
+    let iy = 0;
+    if (keysPressed.has("ArrowLeft") || keysPressed.has("KeyA")) ix -= 1;
+    if (keysPressed.has("ArrowRight") || keysPressed.has("KeyD")) ix += 1;
+    if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) iy -= 1;
+    if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) iy += 1;
+
+    // Normalize diagonal input
+    if (ix !== 0 && iy !== 0) {
+      const inv = 1 / Math.SQRT2;
+      ix *= inv;
+      iy *= inv;
+    }
+
+    const accel = 1.8;
+    const damping = Math.exp(-10 * dt);
+
+    collimator.vx = (collimator.vx + ix * accel * dt) * damping;
+    collimator.vy = (collimator.vy + iy * accel * dt) * damping;
+
+    // Stop tiny residual drift
+    if (Math.abs(collimator.vx) < 0.0002 && ix === 0) collimator.vx = 0;
+    if (Math.abs(collimator.vy) < 0.0002 && iy === 0) collimator.vy = 0;
+
+    collimator.nx = Math.max(0.06, Math.min(0.94, collimator.nx + collimator.vx * dt));
+    collimator.ny = Math.max(0.10, Math.min(0.90, collimator.ny + collimator.vy * dt));
+
+    // Sync nodeDefs[7] so connected channels follow the collimator
+    nodeDefs[7].nx = collimator.nx;
+    nodeDefs[7].ny = collimator.ny;
+  }
+
   function drawNodes() {
     nodeDefs.forEach((node, idx) => {
       const p = toPx(node.nx, node.ny);
-      const isHovered = idx === hoveredNodeIndex;
-      const isSelected = idx === selectedNodeIndex && !node.fixed;
-      const radius = node.fixed ? 18 : 13;
+      const isCollimator = idx === 7;
+      const isHovered = isCollimator ? hoveredCollimator : idx === hoveredNodeIndex;
+      const isSelected = isCollimator ? collimator.selected : idx === selectedNodeIndex && !node.fixed;
+      const radius = isCollimator ? collimator.radius : node.fixed ? 18 : 13;
 
       ctx.save();
 
-      // Selection / hover halo
-      if (isHovered || isSelected) {
+      // Clear visual feedback for selection / hover
+      if (isSelected) {
+        const pulse = Math.sin(time * 5) * 2;
         ctx.strokeStyle = "#00f0ff";
+        ctx.lineWidth = 2.5;
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = "#00f0ff";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius + 9 + pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Corner selection brackets
+        const b = radius + 14;
+        const len = 7;
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#7df9ff";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, radius + 7 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
+        ctx.moveTo(p.x - b, p.y - b + len); ctx.lineTo(p.x - b, p.y - b); ctx.lineTo(p.x - b + len, p.y - b);
+        ctx.moveTo(p.x + b - len, p.y - b); ctx.lineTo(p.x + b, p.y - b); ctx.lineTo(p.x + b, p.y - b + len);
+        ctx.moveTo(p.x - b, p.y + b - len); ctx.lineTo(p.x - b, p.y + b); ctx.lineTo(p.x - b + len, p.y + b);
+        ctx.moveTo(p.x + b - len, p.y + b); ctx.lineTo(p.x + b, p.y + b); ctx.lineTo(p.x + b, p.y + b - len);
+        ctx.stroke();
+      } else if (isHovered) {
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius + 6, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -330,10 +400,10 @@
       ctx.fill();
 
       // Label
-      ctx.fillStyle = node.active ? "#bfefff" : "#6b7d99";
+      ctx.fillStyle = isSelected ? "#ffffff" : node.active ? "#bfefff" : "#6b7d99";
       ctx.font = "600 10px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(node.label, p.x, p.y - radius - 10);
+      ctx.fillText(isSelected ? `${node.label} [SELECTED]` : node.label, p.x, p.y - radius - 14);
 
       ctx.restore();
     });
@@ -366,6 +436,14 @@
 
   function resetAll() {
     nodeDefs.forEach((n) => (n.active = true));
+    collimator.nx = 0.88;
+    collimator.ny = 0.50;
+    collimator.vx = 0;
+    collimator.vy = 0;
+    collimator.selected = true;
+    selectedNodeIndex = -1;
+    nodeDefs[7].nx = collimator.nx;
+    nodeDefs[7].ny = collimator.ny;
     paused = false;
     btnPause.textContent = "PAUSE";
     updateHUD();
@@ -379,52 +457,69 @@
     mouse.active = true;
 
     hoveredNodeIndex = -1;
-    for (let i = 0; i < nodeDefs.length; i++) {
-      if (nodeDefs[i].fixed) continue;
-      const p = toPx(nodeDefs[i].nx, nodeDefs[i].ny);
-      const dist = Math.hypot(mouse.x - p.x, mouse.y - p.y);
-      if (dist <= 22) {
-        hoveredNodeIndex = i;
-        break;
+    hoveredCollimator = false;
+
+    const collPx = toPx(collimator.nx, collimator.ny);
+    if (Math.hypot(mouse.x - collPx.x, mouse.y - collPx.y) <= collimator.radius + 8) {
+      hoveredCollimator = true;
+    } else {
+      for (let i = 0; i < nodeDefs.length; i++) {
+        if (nodeDefs[i].fixed) continue;
+        const p = toPx(nodeDefs[i].nx, nodeDefs[i].ny);
+        if (Math.hypot(mouse.x - p.x, mouse.y - p.y) <= 22) {
+          hoveredNodeIndex = i;
+          break;
+        }
       }
     }
-    canvas.style.cursor = hoveredNodeIndex !== -1 ? "pointer" : "crosshair";
+    canvas.style.cursor = hoveredCollimator || hoveredNodeIndex !== -1 ? "pointer" : "crosshair";
   });
 
   canvas.addEventListener("mouseleave", () => {
     mouse.active = false;
     hoveredNodeIndex = -1;
+    hoveredCollimator = false;
   });
 
   canvas.addEventListener("click", () => {
-    if (hoveredNodeIndex !== -1) {
+    if (inMenu) return;
+    if (hoveredCollimator) {
+      collimator.selected = true;
+      selectedNodeIndex = -1;
+      playClickSound();
+    } else if (hoveredNodeIndex !== -1) {
+      collimator.selected = false;
       selectedNodeIndex = hoveredNodeIndex;
       toggleNode(hoveredNodeIndex);
+      playClickSound();
+    } else {
+      collimator.selected = false;
+      selectedNodeIndex = -1;
     }
   });
 
-  // Keyboard interaction
+  // Keyboard interaction (smooth movement with Arrow keys or WASD)
   window.addEventListener("keydown", (e) => {
-    const editableIndices = nodeDefs
-      .map((n, i) => (n.fixed ? -1 : i))
-      .filter((i) => i !== -1);
+    if (inMenu) return;
+    keysPressed.add(e.code);
+
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
 
     if (e.code === "Space") {
-      e.preventDefault();
       paused = !paused;
       btnPause.textContent = paused ? "RESUME" : "PAUSE";
     } else if (e.key === "r" || e.key === "R") {
       resetAll();
-    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-      const pos = editableIndices.indexOf(selectedNodeIndex);
-      selectedNodeIndex = editableIndices[(pos + 1) % editableIndices.length];
-    } else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-      const pos = editableIndices.indexOf(selectedNodeIndex);
-      selectedNodeIndex =
-        editableIndices[(pos - 1 + editableIndices.length) % editableIndices.length];
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && selectedNodeIndex !== -1) {
       toggleNode(selectedNodeIndex);
+      playClickSound();
     }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keysPressed.delete(e.code);
   });
 
   function playClickSound() {
@@ -541,6 +636,7 @@
     lastTs = ts;
     if (!paused) time += dt;
 
+    updateCollimator(dt);
     drawSpaceBackground();
     drawMechanicalStructures();
     drawChannels();
