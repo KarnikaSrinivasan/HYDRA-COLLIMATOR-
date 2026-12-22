@@ -1024,7 +1024,7 @@
         }
       }
 
-      if (!inMenu && currentLevel === 3 && balanced && alignedCount >= 3 && !level3Completed) {
+      if (!inMenu && currentLevel === 3 && pct === 100 && balanced && alignedCount >= 3 && !level3Completed) {
         level3Completed = true;
         playLevelCompleteSound();
         if (levelCompleteModal) {
