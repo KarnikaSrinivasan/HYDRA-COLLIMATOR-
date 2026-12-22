@@ -117,13 +117,18 @@
     hue: Math.random() > 0.35 ? "#00f0ff" : "#3b82f6",
   }));
 
-  // Collimator outlet beam particles (follow collimator.angle)
-  const BEAM_PARTICLES = 90;
+  // Real-time Collimator outlet beam particles (world-space physics, no prerecorded animation)
+  const BEAM_PARTICLES = 120;
   const beamParticles = Array.from({ length: BEAM_PARTICLES }, (_, i) => ({
     nozzleIdx: i % 3,
-    dist: Math.random() * 140,
-    speed: 140 + Math.random() * 90,
-    size: 1.5 + Math.random() * 1.8,
+    x: -9999,
+    y: -9999,
+    vx: 0,
+    vy: 0,
+    life: Math.random(),
+    maxLife: 0.9 + Math.random() * 0.6,
+    size: 1.6 + Math.random() * 2.0,
+    hue: Math.random() > 0.3 ? "#00f0ff" : "#3b82f6",
   }));
 
   function resize() {
@@ -322,31 +327,46 @@
     particleCountEl.textContent = visibleCount;
   }
 
-  function updateAndDrawBeamParticles(dt) {
+  function spawnBeamParticle(bp) {
     const p = toPx(collimator.nx, collimator.ny);
     const outletAngles = [-0.28, 0, 0.28];
+    const worldAngle = collimator.angle + outletAngles[bp.nozzleIdx];
     const startDist = collimator.radius * 0.65 + 18;
-    const maxDist = 150;
+    const speed = 220 + Math.random() * 100;
 
+    bp.x = p.x + Math.cos(worldAngle) * startDist;
+    bp.y = p.y + Math.sin(worldAngle) * startDist;
+    bp.vx = Math.cos(worldAngle) * speed;
+    bp.vy = Math.sin(worldAngle) * speed;
+    bp.life = 0;
+    bp.maxLife = 0.8 + Math.random() * 0.55;
+  }
+
+  function updateAndDrawBeamParticles(dt) {
     for (const bp of beamParticles) {
       if (!paused) {
-        bp.dist += bp.speed * dt;
-        if (bp.dist > maxDist) bp.dist = 0;
+        bp.life += dt;
+        if (bp.life >= bp.maxLife || bp.x < -50 || bp.x > width + 50 || bp.y < -50 || bp.y > height + 50) {
+          spawnBeamParticle(bp);
+        } else {
+          bp.x += bp.vx * dt;
+          bp.y += bp.vy * dt;
+        }
       }
 
-      const worldAngle = collimator.angle + outletAngles[bp.nozzleIdx];
-      const r = startDist + bp.dist;
-      const bx = p.x + Math.cos(worldAngle) * r;
-      const by = p.y + Math.sin(worldAngle) * r;
-      const alpha = Math.max(0, 1 - bp.dist / maxDist);
-
+      const alpha = Math.max(0, 1 - bp.life / bp.maxLife);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.shadowBlur = 8;
-      ctx.shadowColor = "#00f0ff";
-      ctx.fillStyle = "#00f0ff";
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = bp.hue;
+      ctx.fillStyle = bp.hue;
       ctx.beginPath();
-      ctx.arc(bx, by, bp.size, 0, Math.PI * 2);
+      ctx.arc(bp.x, bp.y, bp.size, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#e6ffff";
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, bp.size * 0.45, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
