@@ -28,6 +28,7 @@
   const btnPause = document.getElementById("btn-pause");
   const btnReset = document.getElementById("btn-reset");
   const btnMenu = document.getElementById("btn-menu");
+  const btnHudSound = document.getElementById("btn-hud-sound");
 
   // Menu elements
   const mainMenu = document.getElementById("main-menu");
@@ -470,6 +471,7 @@
         g.timer = 0;
         g.warning = false;
         g.closed = !g.closed;
+        playGateSound();
       }
     }
   }
@@ -862,7 +864,9 @@
       return;
     }
 
+    let anyNewAlign = false;
     for (const ap of targetApertures) {
+      const wasAligned = ap.aligned;
       ap.aligned = false;
       const t = toPx(ap.nx, ap.ny);
 
@@ -884,7 +888,9 @@
           break;
         }
       }
+      if (!wasAligned && ap.aligned) anyNewAlign = true;
     }
+    if (anyNewAlign) playAlignSound();
   }
 
   function drawTargetApertures() {
@@ -1006,6 +1012,7 @@
         level1Completed = true;
         unlockedLevel = Math.max(unlockedLevel, 2);
         updateLevelButtons();
+        playLevelCompleteSound();
         if (levelCompleteModal) {
           const titleEl = levelCompleteModal.querySelector(".modal-title");
           const msgEl = levelCompleteModal.querySelector(".menu-tagline");
@@ -1020,6 +1027,7 @@
         level2Completed = true;
         unlockedLevel = Math.max(unlockedLevel, 3);
         updateLevelButtons();
+        playLevelCompleteSound();
         if (levelCompleteModal) {
           const titleEl = levelCompleteModal.querySelector(".modal-title");
           const msgEl = levelCompleteModal.querySelector(".menu-tagline");
@@ -1261,26 +1269,54 @@
     keysPressed.delete(e.code);
   });
 
-  function playClickSound() {
+  let sharedAudioCtx = null;
+  function getAudioCtx() {
+    if (!sharedAudioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  }
+
+  function playTone(freqStart, freqEnd, duration = 0.08, type = "sine", gainVal = 0.07) {
     if (!soundEnabled) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ac = new AudioCtx();
+      const ac = getAudioCtx();
+      if (!ac) return;
       const osc = ac.createOscillator();
       const gain = ac.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(520, ac.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, ac.currentTime + 0.06);
-      gain.gain.setValueAtTime(0.08, ac.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.08);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, ac.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), ac.currentTime + duration);
+      gain.gain.setValueAtTime(gainVal, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start();
-      osc.stop(ac.currentTime + 0.08);
-    } catch (_) {
-      // Ignore audio errors if blocked by browser policy
-    }
+      osc.stop(ac.currentTime + duration);
+    } catch (_) {}
+  }
+
+  function playClickSound() {
+    playTone(520, 880, 0.07, "sine", 0.07);
+  }
+
+  function playAlignSound() {
+    playTone(440, 880, 0.16, "triangle", 0.08);
+    setTimeout(() => playTone(660, 1320, 0.18, "sine", 0.06), 60);
+  }
+
+  function playGateSound() {
+    playTone(180, 95, 0.18, "sawtooth", 0.05);
+  }
+
+  function playLevelCompleteSound() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      setTimeout(() => playTone(freq, freq * 1.02, 0.22, "triangle", 0.07), idx * 90);
+    });
   }
 
   function configureLevelApertures(level) {
@@ -1401,11 +1437,16 @@
     });
   });
 
-  btnSound.addEventListener("click", () => {
+  function toggleSound() {
     soundEnabled = !soundEnabled;
-    btnSound.textContent = soundEnabled ? "SOUND: ON" : "SOUND: OFF";
+    const label = soundEnabled ? "SOUND: ON" : "SOUND: OFF";
+    btnSound.textContent = label;
+    if (btnHudSound) btnHudSound.textContent = label;
     if (soundEnabled) playClickSound();
-  });
+  }
+
+  btnSound.addEventListener("click", toggleSound);
+  if (btnHudSound) btnHudSound.addEventListener("click", toggleSound);
 
   if (btnResumeModal) {
     btnResumeModal.addEventListener("click", togglePause);
