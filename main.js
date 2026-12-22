@@ -42,12 +42,16 @@
 
   // Player-controlled Collimator state (no automatic movement)
   const collimator = {
-    nx: 0.88,
+    nx: 0.82,
     ny: 0.50,
     vx: 0,
     vy: 0,
+    angle: 0, // radians
     selected: true,
-    radius: 22,
+    dragging: false,
+    rotating: false,
+    radius: 26,
+    handleDist: 52,
   };
 
   // Starfield for space-themed surroundings
@@ -343,13 +347,170 @@
     nodeDefs[7].ny = collimator.ny;
   }
 
+  function getRotateHandlePos() {
+    const p = toPx(collimator.nx, collimator.ny);
+    return {
+      x: p.x + Math.cos(collimator.angle) * collimator.handleDist,
+      y: p.y + Math.sin(collimator.angle) * collimator.handleDist,
+    };
+  }
+
+  function drawCollimatorDevice(p, isHovered, isSelected) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(collimator.angle);
+
+    const r = collimator.radius;
+
+    // 3 adjustable outlet channels/nozzles on the right (+x) side
+    const outletAngles = [-0.28, 0, 0.28];
+    for (const oa of outletAngles) {
+      ctx.save();
+      ctx.rotate(oa);
+
+      // Mechanical nozzle barrel
+      ctx.fillStyle = "#0b1a36";
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(r * 0.65, -4, 18, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing outlet stream
+      const streamGrad = ctx.createLinearGradient(r * 0.65 + 18, 0, r + 95, 0);
+      streamGrad.addColorStop(0, "rgba(0, 240, 255, 0.85)");
+      streamGrad.addColorStop(0.5, "rgba(41, 121, 255, 0.4)");
+      streamGrad.addColorStop(1, "rgba(0, 240, 255, 0)");
+      ctx.strokeStyle = streamGrad;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.65 + 18, 0);
+      ctx.lineTo(r + 95, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Inlet funnel on the left (-x) side
+    ctx.fillStyle = "#0a162e";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-r - 14, -14);
+    ctx.lineTo(-r * 0.6, -8);
+    ctx.lineTo(-r * 0.6, 8);
+    ctx.lineTo(-r - 14, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Main mechanical chassis
+    ctx.fillStyle = "#0d2244";
+    ctx.strokeStyle = isSelected ? "#00f0ff" : "#38bdf8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner turbine ring & glowing core
+    ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#00f0ff";
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = "#00f0ff";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+
+    // Selection indicators & rotation handle
+    if (isSelected) {
+      const pulse = Math.sin(time * 5) * 2;
+      ctx.save();
+      ctx.strokeStyle = "#00f0ff";
+      ctx.lineWidth = 2.5;
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = "#00f0ff";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 10 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Corner selection brackets
+      const b = r + 16;
+      const len = 8;
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#7df9ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x - b, p.y - b + len); ctx.lineTo(p.x - b, p.y - b); ctx.lineTo(p.x - b + len, p.y - b);
+      ctx.moveTo(p.x + b - len, p.y - b); ctx.lineTo(p.x + b, p.y - b); ctx.lineTo(p.x + b, p.y - b + len);
+      ctx.moveTo(p.x - b, p.y + b - len); ctx.lineTo(p.x - b, p.y + b); ctx.lineTo(p.x - b + len, p.y + b);
+      ctx.moveTo(p.x + b - len, p.y + b); ctx.lineTo(p.x + b, p.y + b); ctx.lineTo(p.x + b, p.y + b - len);
+      ctx.stroke();
+
+      // Rotation handle
+      const h = getRotateHandlePos();
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = collimator.rotating ? "#ffffff" : "#00f0ff";
+      ctx.strokeStyle = "#041024";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    } else if (isHovered) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Label & angle readout
+    ctx.save();
+    ctx.fillStyle = isSelected ? "#ffffff" : "#bfefff";
+    ctx.font = "600 10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    const deg = Math.round(((collimator.angle * 180) / Math.PI + 360) % 360);
+    ctx.fillText(
+      isSelected ? `COLLIMATOR [SELECTED] · ${deg}°` : "COLLIMATOR",
+      p.x,
+      p.y - r - 20
+    );
+    ctx.restore();
+  }
+
   function drawNodes() {
     nodeDefs.forEach((node, idx) => {
       const p = toPx(node.nx, node.ny);
-      const isCollimator = idx === 7;
-      const isHovered = isCollimator ? hoveredCollimator : idx === hoveredNodeIndex;
-      const isSelected = isCollimator ? collimator.selected : idx === selectedNodeIndex && !node.fixed;
-      const radius = isCollimator ? collimator.radius : node.fixed ? 18 : 13;
+      if (idx === 7) {
+        drawCollimatorDevice(p, hoveredCollimator, collimator.selected);
+        return;
+      }
+
+      const isHovered = idx === hoveredNodeIndex;
+      const isSelected = idx === selectedNodeIndex && !node.fixed;
+      const radius = node.fixed ? 18 : 13;
 
       ctx.save();
 
@@ -436,11 +597,14 @@
 
   function resetAll() {
     nodeDefs.forEach((n) => (n.active = true));
-    collimator.nx = 0.88;
+    collimator.nx = 0.82;
     collimator.ny = 0.50;
     collimator.vx = 0;
     collimator.vy = 0;
+    collimator.angle = 0;
     collimator.selected = true;
+    collimator.dragging = false;
+    collimator.rotating = false;
     selectedNodeIndex = -1;
     nodeDefs[7].nx = collimator.nx;
     nodeDefs[7].ny = collimator.ny;
@@ -449,18 +613,66 @@
     updateHUD();
   }
 
-  // Mouse interaction
+  // Mouse interaction (select, drag to move, drag handle or wheel to rotate)
+  canvas.addEventListener("mousedown", (e) => {
+    if (inMenu) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (collimator.selected) {
+      const h = getRotateHandlePos();
+      if (Math.hypot(mx - h.x, my - h.y) <= 14) {
+        collimator.rotating = true;
+        playClickSound();
+        return;
+      }
+    }
+
+    const collPx = toPx(collimator.nx, collimator.ny);
+    if (Math.hypot(mx - collPx.x, my - collPx.y) <= collimator.radius + 8) {
+      collimator.selected = true;
+      collimator.dragging = true;
+      selectedNodeIndex = -1;
+      playClickSound();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    collimator.dragging = false;
+    collimator.rotating = false;
+  });
+
   canvas.addEventListener("mousemove", (e) => {
     const rect = canvas.getBoundingClientRect();
     mouse.x = e.clientX - rect.left;
     mouse.y = e.clientY - rect.top;
     mouse.active = true;
 
+    if (!inMenu && collimator.rotating) {
+      const collPx = toPx(collimator.nx, collimator.ny);
+      collimator.angle = Math.atan2(mouse.y - collPx.y, mouse.x - collPx.x);
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+
+    if (!inMenu && collimator.dragging) {
+      collimator.nx = Math.max(0.06, Math.min(0.94, mouse.x / width));
+      collimator.ny = Math.max(0.10, Math.min(0.90, mouse.y / height));
+      nodeDefs[7].nx = collimator.nx;
+      nodeDefs[7].ny = collimator.ny;
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+
     hoveredNodeIndex = -1;
     hoveredCollimator = false;
 
     const collPx = toPx(collimator.nx, collimator.ny);
-    if (Math.hypot(mouse.x - collPx.x, mouse.y - collPx.y) <= collimator.radius + 8) {
+    const h = getRotateHandlePos();
+    const onHandle = collimator.selected && Math.hypot(mouse.x - h.x, mouse.y - h.y) <= 14;
+
+    if (onHandle || Math.hypot(mouse.x - collPx.x, mouse.y - collPx.y) <= collimator.radius + 8) {
       hoveredCollimator = true;
     } else {
       for (let i = 0; i < nodeDefs.length; i++) {
@@ -472,8 +684,22 @@
         }
       }
     }
-    canvas.style.cursor = hoveredCollimator || hoveredNodeIndex !== -1 ? "pointer" : "crosshair";
+    canvas.style.cursor = onHandle
+      ? "grab"
+      : hoveredCollimator || hoveredNodeIndex !== -1
+      ? "pointer"
+      : "crosshair";
   });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (inMenu || !collimator.selected) return;
+      e.preventDefault();
+      collimator.angle += e.deltaY * 0.0025;
+    },
+    { passive: false }
+  );
 
   canvas.addEventListener("mouseleave", () => {
     mouse.active = false;
