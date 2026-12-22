@@ -6,8 +6,12 @@
   const hudFooter = document.getElementById("hud-footer");
   const level1Guide = document.getElementById("level1-guide");
   const levelCompleteModal = document.getElementById("level-complete-modal");
+  const gameOverModal = document.getElementById("game-over-modal");
+  const gameOverReasonEl = document.getElementById("gameover-reason");
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
+  const btnRestartLevel = document.getElementById("btn-restart-level");
+  const btnGameOverMenu = document.getElementById("btn-gameover-menu");
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const chuteARateEl = document.getElementById("chute-a-rate");
@@ -39,6 +43,8 @@
   let unlockedLevel = 1;
   let level1Completed = false;
   let level2Completed = false;
+  let gameOver = false;
+  let collapseTimer = 0;
 
   let width = 0;
   let height = 0;
@@ -529,6 +535,34 @@
       }
 
       ctx.restore();
+    }
+  }
+
+  function triggerGameOver(reason) {
+    if (gameOver || inMenu || level1Completed || level2Completed) return;
+    gameOver = true;
+    paused = true;
+    if (gameOverReasonEl) gameOverReasonEl.textContent = reason;
+    if (gameOverModal) gameOverModal.classList.remove("hidden");
+  }
+
+  function checkLoseCondition(dt) {
+    if (inMenu || paused || gameOver || level1Completed || level2Completed) return;
+    const activeCount = channelDefs.filter((ch, i) => isChannelActive(ch, i)).length;
+    const { chuteA, chuteB } = computeChuteSupplies();
+
+    const supplyLost = activeCount === 0 || (currentLevel >= 2 && (chuteA === 0 || chuteB === 0));
+    if (supplyLost) {
+      collapseTimer += dt;
+      if (collapseTimer >= 3.5) {
+        triggerGameOver(
+          activeCount === 0
+            ? "Aqueduct supply collapsed — all channels closed."
+            : "Output chute starved — throughput collapsed."
+        );
+      }
+    } else {
+      collapseTimer = 0;
     }
   }
 
@@ -1038,6 +1072,9 @@
     }
 
     selectedNodeIndex = -1;
+    gameOver = false;
+    collapseTimer = 0;
+    if (gameOverModal) gameOverModal.classList.add("hidden");
     paused = false;
     btnPause.textContent = "PAUSE";
     updateHUD();
@@ -1300,6 +1337,12 @@
   if (btnCompleteMenu) {
     btnCompleteMenu.addEventListener("click", showMainMenu);
   }
+  if (btnRestartLevel) {
+    btnRestartLevel.addEventListener("click", () => startLevel(currentLevel));
+  }
+  if (btnGameOverMenu) {
+    btnGameOverMenu.addEventListener("click", showMainMenu);
+  }
 
   btnPlay.addEventListener("click", () => startLevel(1));
 
@@ -1364,6 +1407,7 @@
 
     updateCollimator(dt);
     updateFloodgates(dt);
+    checkLoseCondition(dt);
     checkBeamAlignment();
     updateHUD();
     drawSpaceBackground();
