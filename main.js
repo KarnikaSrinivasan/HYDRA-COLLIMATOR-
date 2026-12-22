@@ -392,14 +392,40 @@
           bp.y += bp.vy * dt;
 
           // Collision detection with target apertures: pass through only when aligned
+          let hitObstacle = false;
           for (const ap of targetApertures) {
             const t = toPx(ap.nx, ap.ny);
             const dist = Math.hypot(bp.x - t.x, bp.y - t.y);
             if (dist <= ap.radius && !ap.aligned) {
-              // Blocked/deflected by unaligned aperture
               bp.life = bp.maxLife;
+              hitObstacle = true;
               break;
             }
+          }
+
+          // Collision detection with mechanical pylons: redirect/reflect off solid obstacles
+          if (!hitObstacle) {
+            for (const st of structures) {
+              const s = toPx(st.nx, st.ny);
+              const dx = bp.x - s.x;
+              const dy = bp.y - s.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist > 0 && dist <= st.r) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const dot = bp.vx * nx + bp.vy * ny;
+                bp.vx -= 2 * dot * nx;
+                bp.vy -= 2 * dot * ny;
+                bp.x = s.x + nx * (st.r + 2);
+                bp.y = s.y + ny * (st.r + 2);
+                break;
+              }
+            }
+          }
+
+          // Keep particles strictly inside game boundaries
+          if (bp.x < 0 || bp.x > width || bp.y < 0 || bp.y > height) {
+            bp.life = bp.maxLife;
           }
         }
       }
