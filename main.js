@@ -7,6 +7,7 @@
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const activeChannelsEl = document.getElementById("active-channels");
+  const alignmentStatusEl = document.getElementById("alignment-status");
   const particleCountEl = document.getElementById("particle-count");
   const btnPause = document.getElementById("btn-pause");
   const btnReset = document.getElementById("btn-reset");
@@ -39,6 +40,14 @@
   let selectedNodeIndex = -1;
   let hoveredNodeIndex = -1;
   let hoveredCollimator = false;
+
+  // Target Aperture for beam alignment
+  const targetAperture = {
+    nx: 0.92,
+    ny: 0.28,
+    radius: 24,
+    aligned: false,
+  };
 
   // Player-controlled Collimator state (no automatic movement)
   const collimator = {
@@ -653,11 +662,93 @@
     ctx.restore();
   }
 
+  function checkBeamAlignment() {
+    const activeCount = channelDefs.filter(isChannelActive).length;
+    if (activeCount === 0) {
+      targetAperture.aligned = false;
+      return;
+    }
+
+    const c = toPx(collimator.nx, collimator.ny);
+    const t = toPx(targetAperture.nx, targetAperture.ny);
+    const dx = t.x - c.x;
+    const dy = t.y - c.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 10) {
+      targetAperture.aligned = false;
+      return;
+    }
+
+    const dirX = Math.cos(collimator.angle);
+    const dirY = Math.sin(collimator.angle);
+
+    // Must point forward toward the aperture
+    const forwardProj = dx * dirX + dy * dirY;
+    if (forwardProj <= 0) {
+      targetAperture.aligned = false;
+      return;
+    }
+
+    // Perpendicular distance from the center beam ray to the aperture center
+    const perpDist = Math.abs(dx * dirY - dy * dirX);
+    targetAperture.aligned = perpDist <= targetAperture.radius * 0.85;
+  }
+
+  function drawTargetAperture() {
+    const t = toPx(targetAperture.nx, targetAperture.ny);
+    const r = targetAperture.radius;
+    const aligned = targetAperture.aligned;
+
+    ctx.save();
+
+    // Outer glow when aligned
+    if (aligned) {
+      ctx.shadowBlur = 22;
+      ctx.shadowColor = "#00ffaa";
+    }
+
+    // Aperture outer housing
+    ctx.fillStyle = aligned ? "rgba(0, 255, 170, 0.18)" : "rgba(10, 22, 46, 0.85)";
+    ctx.strokeStyle = aligned ? "#00ffaa" : "#ff6b6b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner receiver ring
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = aligned ? "#7dffcc" : "rgba(255, 107, 107, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, r * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Core indicator
+    ctx.fillStyle = aligned ? "#00ffaa" : "#ff6b6b";
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Status label
+    ctx.fillStyle = aligned ? "#00ffaa" : "#ff9e9e";
+    ctx.font = "700 10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(aligned ? "TARGET APERTURE [ALIGNED]" : "TARGET APERTURE", t.x, t.y - r - 10);
+
+    ctx.restore();
+  }
+
   function updateHUD() {
     const activeCount = channelDefs.filter(isChannelActive).length;
     activeChannelsEl.textContent = `${activeCount} / ${channelDefs.length}`;
     const pct = Math.round((activeCount / channelDefs.length) * 100);
     flowRateEl.textContent = `${pct}%`;
+    if (alignmentStatusEl) {
+      alignmentStatusEl.textContent = targetAperture.aligned ? "ALIGNED" : "MISALIGNED";
+      alignmentStatusEl.style.color = targetAperture.aligned ? "#00ffaa" : "#ff6b6b";
+    }
   }
 
   function toggleNode(idx) {
@@ -935,11 +1026,14 @@
     if (!paused) time += dt;
 
     updateCollimator(dt);
+    checkBeamAlignment();
+    updateHUD();
     drawSpaceBackground();
     drawMechanicalStructures();
     drawChannels();
     updateAndDrawParticles(dt);
     updateAndDrawBeamParticles(dt);
+    drawTargetAperture();
     drawNodes();
     drawMouseReticle();
 
