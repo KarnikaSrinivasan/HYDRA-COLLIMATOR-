@@ -47,6 +47,7 @@
     vx: 0,
     vy: 0,
     angle: 0, // radians
+    angVel: 0,
     selected: true,
     dragging: false,
     rotating: false,
@@ -114,6 +115,15 @@
     offset: (Math.random() - 0.5) * 0.55,
     size: 1.4 + Math.random() * 2.2,
     hue: Math.random() > 0.35 ? "#00f0ff" : "#3b82f6",
+  }));
+
+  // Collimator outlet beam particles (follow collimator.angle)
+  const BEAM_PARTICLES = 90;
+  const beamParticles = Array.from({ length: BEAM_PARTICLES }, (_, i) => ({
+    nozzleIdx: i % 3,
+    dist: Math.random() * 140,
+    speed: 140 + Math.random() * 90,
+    size: 1.5 + Math.random() * 1.8,
   }));
 
   function resize() {
@@ -312,6 +322,36 @@
     particleCountEl.textContent = visibleCount;
   }
 
+  function updateAndDrawBeamParticles(dt) {
+    const p = toPx(collimator.nx, collimator.ny);
+    const outletAngles = [-0.28, 0, 0.28];
+    const startDist = collimator.radius * 0.65 + 18;
+    const maxDist = 150;
+
+    for (const bp of beamParticles) {
+      if (!paused) {
+        bp.dist += bp.speed * dt;
+        if (bp.dist > maxDist) bp.dist = 0;
+      }
+
+      const worldAngle = collimator.angle + outletAngles[bp.nozzleIdx];
+      const r = startDist + bp.dist;
+      const bx = p.x + Math.cos(worldAngle) * r;
+      const by = p.y + Math.sin(worldAngle) * r;
+      const alpha = Math.max(0, 1 - bp.dist / maxDist);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = "#00f0ff";
+      ctx.fillStyle = "#00f0ff";
+      ctx.beginPath();
+      ctx.arc(bx, by, bp.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function updateCollimator(dt) {
     if (inMenu || paused) return;
 
@@ -345,6 +385,18 @@
     // Sync nodeDefs[7] so connected channels follow the collimator
     nodeDefs[7].nx = collimator.nx;
     nodeDefs[7].ny = collimator.ny;
+
+    // Smooth manual rotation with Q (CCW) and E (CW) when selected
+    let rotInput = 0;
+    if (collimator.selected) {
+      if (keysPressed.has("KeyQ")) rotInput -= 1;
+      if (keysPressed.has("KeyE")) rotInput += 1;
+    }
+    const angAccel = 14.0;
+    const angDamping = Math.exp(-10 * dt);
+    collimator.angVel = (collimator.angVel + rotInput * angAccel * dt) * angDamping;
+    if (Math.abs(collimator.angVel) < 0.001 && rotInput === 0) collimator.angVel = 0;
+    collimator.angle += collimator.angVel * dt;
   }
 
   function getRotateHandlePos() {
@@ -867,6 +919,7 @@
     drawMechanicalStructures();
     drawChannels();
     updateAndDrawParticles(dt);
+    updateAndDrawBeamParticles(dt);
     drawNodes();
     drawMouseReticle();
 
