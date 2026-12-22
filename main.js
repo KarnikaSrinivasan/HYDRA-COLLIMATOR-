@@ -54,20 +54,27 @@
     { id: "APERTURE 3", nx: 0.92, ny: 0.76, radius: 22, aligned: false },
   ];
 
-  // Player-controlled Collimator state (no automatic movement)
-  const collimator = {
-    nx: 0.82,
-    ny: 0.50,
-    vx: 0,
-    vy: 0,
-    angle: 0, // radians
-    angVel: 0,
-    selected: true,
-    dragging: false,
-    rotating: false,
-    radius: 26,
-    handleDist: 52,
-  };
+  // Active Collimators (Level 1 uses 1, Level 2+ uses 2)
+  function createCollimator(id, nx, ny, nodeIdx, selected = false) {
+    return {
+      id,
+      nx,
+      ny,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      angVel: 0,
+      selected,
+      dragging: false,
+      rotating: false,
+      radius: 25,
+      handleDist: 50,
+      nodeIdx,
+    };
+  }
+
+  let collimators = [createCollimator("COLLIMATOR", 0.82, 0.50, 7, true)];
+  let activeCollimatorIdx = 0;
 
   // Starfield for space-themed surroundings
   const stars = Array.from({ length: 140 }, () => ({
@@ -88,11 +95,12 @@
     { id: "N4", nx: 0.58, ny: 0.24, label: "VALVE D", fixed: false, active: true },
     { id: "N5", nx: 0.56, ny: 0.50, label: "VALVE E", fixed: false, active: true },
     { id: "N6", nx: 0.58, ny: 0.76, label: "VALVE F", fixed: false, active: true },
-    { id: "N7", nx: 0.88, ny: 0.50, label: "COLLIMATOR", fixed: true, active: true },
+    { id: "N7", nx: 0.82, ny: 0.50, label: "COLLIMATOR A", fixed: true, active: true },
+    { id: "N8", nx: 0.76, ny: 0.70, label: "COLLIMATOR B", fixed: true, active: true },
   ];
 
-  // Braided channels (cubic Bezier control offsets)
-  const channelDefs = [
+  // Braided channels (Level 1: single chute to N7; Level 2+: two output chutes to N7 & N8)
+  const baseChannels = [
     { from: 0, to: 1, c1x: 0.20, c1y: 0.46, c2x: 0.24, c2y: 0.28, width: 14 },
     { from: 0, to: 2, c1x: 0.20, c1y: 0.50, c2x: 0.26, c2y: 0.50, width: 16 },
     { from: 0, to: 3, c1x: 0.20, c1y: 0.54, c2x: 0.24, c2y: 0.72, width: 14 },
@@ -105,8 +113,10 @@
     { from: 2, to: 6, c1x: 0.43, c1y: 0.56, c2x: 0.48, c2y: 0.70, width: 10 },
     { from: 3, to: 5, c1x: 0.44, c1y: 0.68, c2x: 0.46, c2y: 0.52, width: 10 },
     { from: 3, to: 6, c1x: 0.44, c1y: 0.78, c2x: 0.48, c2y: 0.76, width: 12 },
+  ];
 
-    // Convergence to collimator
+  let channelDefs = [
+    ...baseChannels,
     { from: 4, to: 7, c1x: 0.72, c1y: 0.24, c2x: 0.78, c2y: 0.44, width: 13 },
     { from: 5, to: 7, c1x: 0.70, c1y: 0.50, c2x: 0.78, c2y: 0.50, width: 16 },
     { from: 6, to: 7, c1x: 0.72, c1y: 0.76, c2x: 0.78, c2y: 0.56, width: 13 },
@@ -341,11 +351,12 @@
     particleCountEl.textContent = visibleCount;
   }
 
-  function spawnBeamParticle(bp) {
-    const p = toPx(collimator.nx, collimator.ny);
+  function spawnBeamParticle(bp, idx) {
+    const col = collimators[idx % collimators.length];
+    const p = toPx(col.nx, col.ny);
     const outletAngles = [-0.28, 0, 0.28];
-    const worldAngle = collimator.angle + outletAngles[bp.nozzleIdx];
-    const startDist = collimator.radius * 0.65 + 18;
+    const worldAngle = col.angle + outletAngles[bp.nozzleIdx];
+    const startDist = col.radius * 0.65 + 18;
     const speed = 220 + Math.random() * 100;
 
     bp.x = p.x + Math.cos(worldAngle) * startDist;
@@ -357,11 +368,12 @@
   }
 
   function updateAndDrawBeamParticles(dt) {
-    for (const bp of beamParticles) {
+    for (let i = 0; i < beamParticles.length; i++) {
+      const bp = beamParticles[i];
       if (!paused) {
         bp.life += dt;
         if (bp.life >= bp.maxLife || bp.x < -50 || bp.x > width + 50 || bp.y < -50 || bp.y > height + 50) {
-          spawnBeamParticle(bp);
+          spawnBeamParticle(bp, i);
         } else {
           bp.x += bp.vx * dt;
           bp.y += bp.vy * dt;
@@ -400,14 +412,18 @@
   function updateCollimator(dt) {
     if (inMenu || paused) return;
 
+    const col = collimators[activeCollimatorIdx];
+    if (!col) return;
+
     let ix = 0;
     let iy = 0;
-    if (keysPressed.has("ArrowLeft") || keysPressed.has("KeyA")) ix -= 1;
-    if (keysPressed.has("ArrowRight") || keysPressed.has("KeyD")) ix += 1;
-    if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) iy -= 1;
-    if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) iy += 1;
+    if (col.selected) {
+      if (keysPressed.has("ArrowLeft") || keysPressed.has("KeyA")) ix -= 1;
+      if (keysPressed.has("ArrowRight") || keysPressed.has("KeyD")) ix += 1;
+      if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) iy -= 1;
+      if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) iy += 1;
+    }
 
-    // Normalize diagonal input
     if (ix !== 0 && iy !== 0) {
       const inv = 1 / Math.SQRT2;
       ix *= inv;
@@ -417,47 +433,45 @@
     const accel = 1.8;
     const damping = Math.exp(-10 * dt);
 
-    collimator.vx = (collimator.vx + ix * accel * dt) * damping;
-    collimator.vy = (collimator.vy + iy * accel * dt) * damping;
+    col.vx = (col.vx + ix * accel * dt) * damping;
+    col.vy = (col.vy + iy * accel * dt) * damping;
 
-    // Stop tiny residual drift
-    if (Math.abs(collimator.vx) < 0.0002 && ix === 0) collimator.vx = 0;
-    if (Math.abs(collimator.vy) < 0.0002 && iy === 0) collimator.vy = 0;
+    if (Math.abs(col.vx) < 0.0002 && ix === 0) col.vx = 0;
+    if (Math.abs(col.vy) < 0.0002 && iy === 0) col.vy = 0;
 
-    collimator.nx = Math.max(0.06, Math.min(0.94, collimator.nx + collimator.vx * dt));
-    collimator.ny = Math.max(0.10, Math.min(0.90, collimator.ny + collimator.vy * dt));
+    col.nx = Math.max(0.06, Math.min(0.94, col.nx + col.vx * dt));
+    col.ny = Math.max(0.10, Math.min(0.90, col.ny + col.vy * dt));
 
-    // Sync nodeDefs[7] so connected channels follow the collimator
-    nodeDefs[7].nx = collimator.nx;
-    nodeDefs[7].ny = collimator.ny;
+    nodeDefs[col.nodeIdx].nx = col.nx;
+    nodeDefs[col.nodeIdx].ny = col.ny;
 
     // Smooth manual rotation with Q (CCW) and E (CW) when selected
     let rotInput = 0;
-    if (collimator.selected) {
+    if (col.selected) {
       if (keysPressed.has("KeyQ")) rotInput -= 1;
       if (keysPressed.has("KeyE")) rotInput += 1;
     }
     const angAccel = 14.0;
     const angDamping = Math.exp(-10 * dt);
-    collimator.angVel = (collimator.angVel + rotInput * angAccel * dt) * angDamping;
-    if (Math.abs(collimator.angVel) < 0.001 && rotInput === 0) collimator.angVel = 0;
-    collimator.angle += collimator.angVel * dt;
+    col.angVel = (col.angVel + rotInput * angAccel * dt) * angDamping;
+    if (Math.abs(col.angVel) < 0.001 && rotInput === 0) col.angVel = 0;
+    col.angle += col.angVel * dt;
   }
 
-  function getRotateHandlePos() {
-    const p = toPx(collimator.nx, collimator.ny);
+  function getRotateHandlePos(col) {
+    const p = toPx(col.nx, col.ny);
     return {
-      x: p.x + Math.cos(collimator.angle) * collimator.handleDist,
-      y: p.y + Math.sin(collimator.angle) * collimator.handleDist,
+      x: p.x + Math.cos(col.angle) * col.handleDist,
+      y: p.y + Math.sin(col.angle) * col.handleDist,
     };
   }
 
-  function drawCollimatorDevice(p, isHovered, isSelected) {
+  function drawCollimatorDevice(col, p, isHovered, isSelected) {
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(collimator.angle);
+    ctx.rotate(col.angle);
 
-    const r = collimator.radius;
+    const r = col.radius;
 
     // 3 adjustable outlet channels/nozzles on the right (+x) side
     const outletAngles = [-0.28, 0, 0.28];
@@ -554,7 +568,7 @@
       ctx.stroke();
 
       // Rotation handle
-      const h = getRotateHandlePos();
+      const h = getRotateHandlePos(col);
       ctx.strokeStyle = "rgba(0, 240, 255, 0.5)";
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
@@ -564,7 +578,7 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = collimator.rotating ? "#ffffff" : "#00f0ff";
+      ctx.fillStyle = col.rotating ? "#ffffff" : "#00f0ff";
       ctx.strokeStyle = "#041024";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -588,9 +602,9 @@
     ctx.fillStyle = isSelected ? "#ffffff" : "#bfefff";
     ctx.font = "600 10px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
-    const deg = Math.round(((collimator.angle * 180) / Math.PI + 360) % 360);
+    const deg = Math.round(((col.angle * 180) / Math.PI + 360) % 360);
     ctx.fillText(
-      isSelected ? `COLLIMATOR [SELECTED] · ${deg}°` : "COLLIMATOR",
+      isSelected ? `${col.id} [SELECTED] · ${deg}°` : col.id,
       p.x,
       p.y - r - 20
     );
@@ -599,11 +613,8 @@
 
   function drawNodes() {
     nodeDefs.forEach((node, idx) => {
+      if (idx === 7 || idx === 8) return;
       const p = toPx(node.nx, node.ny);
-      if (idx === 7) {
-        drawCollimatorDevice(p, hoveredCollimator, collimator.selected);
-        return;
-      }
 
       const isHovered = idx === hoveredNodeIndex;
       const isSelected = idx === selectedNodeIndex && !node.fixed;
@@ -665,6 +676,11 @@
 
       ctx.restore();
     });
+
+    collimators.forEach((col, cIdx) => {
+      const p = toPx(col.nx, col.ny);
+      drawCollimatorDevice(col, p, hoveredCollimator && activeCollimatorIdx === cIdx, col.selected);
+    });
   }
 
   function drawMouseReticle() {
@@ -685,29 +701,28 @@
       return;
     }
 
-    const c = toPx(collimator.nx, collimator.ny);
-    const dirX = Math.cos(collimator.angle);
-    const dirY = Math.sin(collimator.angle);
-
     for (const ap of targetApertures) {
+      ap.aligned = false;
       const t = toPx(ap.nx, ap.ny);
-      const dx = t.x - c.x;
-      const dy = t.y - c.y;
-      const dist = Math.hypot(dx, dy);
 
-      if (dist < 10) {
-        ap.aligned = false;
-        continue;
+      for (const col of collimators) {
+        const c = toPx(col.nx, col.ny);
+        const dx = t.x - c.x;
+        const dy = t.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 10) continue;
+
+        const dirX = Math.cos(col.angle);
+        const dirY = Math.sin(col.angle);
+        const forwardProj = dx * dirX + dy * dirY;
+        if (forwardProj <= 0) continue;
+
+        const perpDist = Math.abs(dx * dirY - dy * dirX);
+        if (perpDist <= ap.radius * 0.85) {
+          ap.aligned = true;
+          break;
+        }
       }
-
-      const forwardProj = dx * dirX + dy * dirY;
-      if (forwardProj <= 0) {
-        ap.aligned = false;
-        continue;
-      }
-
-      const perpDist = Math.abs(dx * dirY - dy * dirX);
-      ap.aligned = perpDist <= ap.radius * 0.85;
     }
   }
 
@@ -787,17 +802,36 @@
 
   function resetAll() {
     nodeDefs.forEach((n) => (n.active = true));
-    collimator.nx = 0.82;
-    collimator.ny = 0.50;
-    collimator.vx = 0;
-    collimator.vy = 0;
-    collimator.angle = 0;
-    collimator.selected = true;
-    collimator.dragging = false;
-    collimator.rotating = false;
+    if (currentLevel === 1) {
+      collimators = [createCollimator("COLLIMATOR", 0.82, 0.50, 7, true)];
+      channelDefs = [
+        ...baseChannels,
+        { from: 4, to: 7, c1x: 0.72, c1y: 0.24, c2x: 0.78, c2y: 0.44, width: 13 },
+        { from: 5, to: 7, c1x: 0.70, c1y: 0.50, c2x: 0.78, c2y: 0.50, width: 16 },
+        { from: 6, to: 7, c1x: 0.72, c1y: 0.76, c2x: 0.78, c2y: 0.56, width: 13 },
+      ];
+    } else {
+      // Level 2+: Two output chutes feeding two independent collimators
+      collimators = [
+        createCollimator("COLLIMATOR A", 0.76, 0.30, 7, true),
+        createCollimator("COLLIMATOR B", 0.76, 0.70, 8, false),
+      ];
+      channelDefs = [
+        ...baseChannels,
+        { from: 4, to: 7, c1x: 0.66, c1y: 0.22, c2x: 0.72, c2y: 0.28, width: 14 },
+        { from: 5, to: 7, c1x: 0.65, c1y: 0.42, c2x: 0.70, c2y: 0.34, width: 12 },
+        { from: 5, to: 8, c1x: 0.65, c1y: 0.58, c2x: 0.70, c2y: 0.66, width: 12 },
+        { from: 6, to: 8, c1x: 0.66, c1y: 0.78, c2x: 0.72, c2y: 0.72, width: 14 },
+      ];
+    }
+
+    activeCollimatorIdx = 0;
+    for (const col of collimators) {
+      nodeDefs[col.nodeIdx].nx = col.nx;
+      nodeDefs[col.nodeIdx].ny = col.ny;
+    }
+
     selectedNodeIndex = -1;
-    nodeDefs[7].nx = collimator.nx;
-    nodeDefs[7].ny = collimator.ny;
     paused = false;
     btnPause.textContent = "PAUSE";
     updateHUD();
@@ -810,27 +844,38 @@
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
-    if (collimator.selected) {
-      const h = getRotateHandlePos();
-      if (Math.hypot(mx - h.x, my - h.y) <= 14) {
-        collimator.rotating = true;
+    for (let i = 0; i < collimators.length; i++) {
+      const col = collimators[i];
+      if (col.selected) {
+        const h = getRotateHandlePos(col);
+        if (Math.hypot(mx - h.x, my - h.y) <= 14) {
+          col.rotating = true;
+          activeCollimatorIdx = i;
+          playClickSound();
+          return;
+        }
+      }
+    }
+
+    for (let i = 0; i < collimators.length; i++) {
+      const col = collimators[i];
+      const collPx = toPx(col.nx, col.ny);
+      if (Math.hypot(mx - collPx.x, my - collPx.y) <= col.radius + 8) {
+        collimators.forEach((c, idx) => (c.selected = idx === i));
+        activeCollimatorIdx = i;
+        col.dragging = true;
+        selectedNodeIndex = -1;
         playClickSound();
         return;
       }
     }
-
-    const collPx = toPx(collimator.nx, collimator.ny);
-    if (Math.hypot(mx - collPx.x, my - collPx.y) <= collimator.radius + 8) {
-      collimator.selected = true;
-      collimator.dragging = true;
-      selectedNodeIndex = -1;
-      playClickSound();
-    }
   });
 
   window.addEventListener("mouseup", () => {
-    collimator.dragging = false;
-    collimator.rotating = false;
+    for (const col of collimators) {
+      col.dragging = false;
+      col.rotating = false;
+    }
   });
 
   canvas.addEventListener("mousemove", (e) => {
@@ -839,32 +884,43 @@
     mouse.y = e.clientY - rect.top;
     mouse.active = true;
 
-    if (!inMenu && collimator.rotating) {
-      const collPx = toPx(collimator.nx, collimator.ny);
-      collimator.angle = Math.atan2(mouse.y - collPx.y, mouse.x - collPx.x);
+    const activeCol = collimators[activeCollimatorIdx];
+    if (!inMenu && activeCol && activeCol.rotating) {
+      const collPx = toPx(activeCol.nx, activeCol.ny);
+      activeCol.angle = Math.atan2(mouse.y - collPx.y, mouse.x - collPx.x);
       canvas.style.cursor = "grabbing";
       return;
     }
 
-    if (!inMenu && collimator.dragging) {
-      collimator.nx = Math.max(0.06, Math.min(0.94, mouse.x / width));
-      collimator.ny = Math.max(0.10, Math.min(0.90, mouse.y / height));
-      nodeDefs[7].nx = collimator.nx;
-      nodeDefs[7].ny = collimator.ny;
+    if (!inMenu && activeCol && activeCol.dragging) {
+      activeCol.nx = Math.max(0.06, Math.min(0.94, mouse.x / width));
+      activeCol.ny = Math.max(0.10, Math.min(0.90, mouse.y / height));
+      nodeDefs[activeCol.nodeIdx].nx = activeCol.nx;
+      nodeDefs[activeCol.nodeIdx].ny = activeCol.ny;
       canvas.style.cursor = "grabbing";
       return;
     }
 
     hoveredNodeIndex = -1;
     hoveredCollimator = false;
+    let onHandle = false;
 
-    const collPx = toPx(collimator.nx, collimator.ny);
-    const h = getRotateHandlePos();
-    const onHandle = collimator.selected && Math.hypot(mouse.x - h.x, mouse.y - h.y) <= 14;
+    for (let i = 0; i < collimators.length; i++) {
+      const col = collimators[i];
+      const collPx = toPx(col.nx, col.ny);
+      const h = getRotateHandlePos(col);
+      if (col.selected && Math.hypot(mouse.x - h.x, mouse.y - h.y) <= 14) {
+        onHandle = true;
+        hoveredCollimator = true;
+        break;
+      }
+      if (Math.hypot(mouse.x - collPx.x, mouse.y - collPx.y) <= col.radius + 8) {
+        hoveredCollimator = true;
+        break;
+      }
+    }
 
-    if (onHandle || Math.hypot(mouse.x - collPx.x, mouse.y - collPx.y) <= collimator.radius + 8) {
-      hoveredCollimator = true;
-    } else {
+    if (!hoveredCollimator) {
       for (let i = 0; i < nodeDefs.length; i++) {
         if (nodeDefs[i].fixed) continue;
         const p = toPx(nodeDefs[i].nx, nodeDefs[i].ny);
@@ -884,9 +940,10 @@
   canvas.addEventListener(
     "wheel",
     (e) => {
-      if (inMenu || !collimator.selected) return;
+      const col = collimators[activeCollimatorIdx];
+      if (inMenu || !col || !col.selected) return;
       e.preventDefault();
-      collimator.angle += e.deltaY * 0.0025;
+      col.angle += e.deltaY * 0.0025;
     },
     { passive: false }
   );
@@ -900,16 +957,15 @@
   canvas.addEventListener("click", () => {
     if (inMenu) return;
     if (hoveredCollimator) {
-      collimator.selected = true;
-      selectedNodeIndex = -1;
-      playClickSound();
+      // Handled in mousedown
+      return;
     } else if (hoveredNodeIndex !== -1) {
-      collimator.selected = false;
+      collimators.forEach((c) => (c.selected = false));
       selectedNodeIndex = hoveredNodeIndex;
       toggleNode(hoveredNodeIndex);
       playClickSound();
     } else {
-      collimator.selected = false;
+      collimators.forEach((c) => (c.selected = false));
       selectedNodeIndex = -1;
     }
   });
