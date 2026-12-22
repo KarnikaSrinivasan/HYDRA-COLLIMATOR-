@@ -38,6 +38,7 @@
   let currentLevel = 1;
   let unlockedLevel = 1;
   let level1Completed = false;
+  let level2Completed = false;
 
   let width = 0;
   let height = 0;
@@ -968,6 +969,25 @@
         unlockedLevel = Math.max(unlockedLevel, 2);
         updateLevelButtons();
         if (levelCompleteModal) {
+          const titleEl = levelCompleteModal.querySelector(".modal-title");
+          const msgEl = levelCompleteModal.querySelector(".menu-tagline");
+          if (titleEl) titleEl.textContent = "LEVEL 1 COMPLETED";
+          if (msgEl) msgEl.textContent = "Particle rays successfully collimated into the target aperture.";
+          if (btnNextLevel) btnNextLevel.onclick = () => startLevel(2);
+          levelCompleteModal.classList.remove("hidden");
+        }
+      }
+
+      if (!inMenu && currentLevel === 2 && balanced && alignedCount >= 2 && !level2Completed) {
+        level2Completed = true;
+        unlockedLevel = Math.max(unlockedLevel, 3);
+        updateLevelButtons();
+        if (levelCompleteModal) {
+          const titleEl = levelCompleteModal.querySelector(".modal-title");
+          const msgEl = levelCompleteModal.querySelector(".menu-tagline");
+          if (titleEl) titleEl.textContent = "LEVEL 2 COMPLETED";
+          if (msgEl) msgEl.textContent = "Chutes A & B balanced and target apertures aligned!";
+          if (btnNextLevel) btnNextLevel.onclick = () => startLevel(3);
           levelCompleteModal.classList.remove("hidden");
         }
       }
@@ -1235,6 +1255,8 @@
     }
     if (level === 1) {
       level1Completed = false;
+    } else if (level === 2) {
+      level2Completed = false;
     }
 
     configureLevelApertures(level);
