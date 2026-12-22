@@ -41,13 +41,12 @@
   let hoveredNodeIndex = -1;
   let hoveredCollimator = false;
 
-  // Target Aperture for beam alignment
-  const targetAperture = {
-    nx: 0.92,
-    ny: 0.28,
-    radius: 24,
-    aligned: false,
-  };
+  // Multiple Target Apertures with glowing circular openings
+  const targetApertures = [
+    { id: "APERTURE 1", nx: 0.92, ny: 0.24, radius: 22, aligned: false },
+    { id: "APERTURE 2", nx: 0.93, ny: 0.50, radius: 22, aligned: false },
+    { id: "APERTURE 3", nx: 0.92, ny: 0.76, radius: 22, aligned: false },
+  ];
 
   // Player-controlled Collimator state (no automatic movement)
   const collimator = {
@@ -360,6 +359,17 @@
         } else {
           bp.x += bp.vx * dt;
           bp.y += bp.vy * dt;
+
+          // Collision detection with target apertures: pass through only when aligned
+          for (const ap of targetApertures) {
+            const t = toPx(ap.nx, ap.ny);
+            const dist = Math.hypot(bp.x - t.x, bp.y - t.y);
+            if (dist <= ap.radius && !ap.aligned) {
+              // Blocked/deflected by unaligned aperture
+              bp.life = bp.maxLife;
+              break;
+            }
+          }
         }
       }
 
@@ -665,79 +675,80 @@
   function checkBeamAlignment() {
     const activeCount = channelDefs.filter(isChannelActive).length;
     if (activeCount === 0) {
-      targetAperture.aligned = false;
+      for (const ap of targetApertures) ap.aligned = false;
       return;
     }
 
     const c = toPx(collimator.nx, collimator.ny);
-    const t = toPx(targetAperture.nx, targetAperture.ny);
-    const dx = t.x - c.x;
-    const dy = t.y - c.y;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist < 10) {
-      targetAperture.aligned = false;
-      return;
-    }
-
     const dirX = Math.cos(collimator.angle);
     const dirY = Math.sin(collimator.angle);
 
-    // Must point forward toward the aperture
-    const forwardProj = dx * dirX + dy * dirY;
-    if (forwardProj <= 0) {
-      targetAperture.aligned = false;
-      return;
-    }
+    for (const ap of targetApertures) {
+      const t = toPx(ap.nx, ap.ny);
+      const dx = t.x - c.x;
+      const dy = t.y - c.y;
+      const dist = Math.hypot(dx, dy);
 
-    // Perpendicular distance from the center beam ray to the aperture center
-    const perpDist = Math.abs(dx * dirY - dy * dirX);
-    targetAperture.aligned = perpDist <= targetAperture.radius * 0.85;
+      if (dist < 10) {
+        ap.aligned = false;
+        continue;
+      }
+
+      const forwardProj = dx * dirX + dy * dirY;
+      if (forwardProj <= 0) {
+        ap.aligned = false;
+        continue;
+      }
+
+      const perpDist = Math.abs(dx * dirY - dy * dirX);
+      ap.aligned = perpDist <= ap.radius * 0.85;
+    }
   }
 
-  function drawTargetAperture() {
-    const t = toPx(targetAperture.nx, targetAperture.ny);
-    const r = targetAperture.radius;
-    const aligned = targetAperture.aligned;
+  function drawTargetApertures() {
+    for (const ap of targetApertures) {
+      const t = toPx(ap.nx, ap.ny);
+      const r = ap.radius;
+      const aligned = ap.aligned;
 
-    ctx.save();
+      ctx.save();
 
-    // Outer glow when aligned
-    if (aligned) {
-      ctx.shadowBlur = 22;
-      ctx.shadowColor = "#00ffaa";
+      // Glowing circular opening
+      ctx.shadowBlur = aligned ? 24 : 10;
+      ctx.shadowColor = aligned ? "#00ffaa" : "#ff6b6b";
+
+      ctx.fillStyle = aligned ? "rgba(0, 255, 170, 0.22)" : "rgba(255, 107, 107, 0.08)";
+      ctx.strokeStyle = aligned ? "#00ffaa" : "#ff6b6b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner target area ring
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = aligned ? "#7dffcc" : "rgba(255, 107, 107, 0.5)";
+      ctx.lineWidth = 1.5;
+      if (!aligned) ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, r * 0.58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Core indicator
+      ctx.fillStyle = aligned ? "#00ffaa" : "#ff6b6b";
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Status label
+      ctx.fillStyle = aligned ? "#00ffaa" : "#ff9e9e";
+      ctx.font = "700 10px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(aligned ? `${ap.id} [ALIGNED]` : ap.id, t.x, t.y - r - 10);
+
+      ctx.restore();
     }
-
-    // Aperture outer housing
-    ctx.fillStyle = aligned ? "rgba(0, 255, 170, 0.18)" : "rgba(10, 22, 46, 0.85)";
-    ctx.strokeStyle = aligned ? "#00ffaa" : "#ff6b6b";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Inner receiver ring
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = aligned ? "#7dffcc" : "rgba(255, 107, 107, 0.45)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, r * 0.55, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Core indicator
-    ctx.fillStyle = aligned ? "#00ffaa" : "#ff6b6b";
-    ctx.beginPath();
-    ctx.arc(t.x, t.y, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Status label
-    ctx.fillStyle = aligned ? "#00ffaa" : "#ff9e9e";
-    ctx.font = "700 10px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(aligned ? "TARGET APERTURE [ALIGNED]" : "TARGET APERTURE", t.x, t.y - r - 10);
-
-    ctx.restore();
   }
 
   function updateHUD() {
@@ -746,8 +757,9 @@
     const pct = Math.round((activeCount / channelDefs.length) * 100);
     flowRateEl.textContent = `${pct}%`;
     if (alignmentStatusEl) {
-      alignmentStatusEl.textContent = targetAperture.aligned ? "ALIGNED" : "MISALIGNED";
-      alignmentStatusEl.style.color = targetAperture.aligned ? "#00ffaa" : "#ff6b6b";
+      const anyAligned = targetApertures.some((ap) => ap.aligned);
+      alignmentStatusEl.textContent = anyAligned ? "ALIGNED" : "MISALIGNED";
+      alignmentStatusEl.style.color = anyAligned ? "#00ffaa" : "#ff6b6b";
     }
   }
 
@@ -1033,7 +1045,7 @@
     drawChannels();
     updateAndDrawParticles(dt);
     updateAndDrawBeamParticles(dt);
-    drawTargetAperture();
+    drawTargetApertures();
     drawNodes();
     drawMouseReticle();
 
