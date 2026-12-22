@@ -8,11 +8,11 @@
 </head>
 <body>
   <div id="app">
-    <header class="hud-bar">
+    <header id="hud-bar" class="hud-bar hidden">
       <div class="hud-brand">
         <span class="brand-dot"></span>
         <h1>HYDRA COLLIMATOR</h1>
-        <span class="hud-subtitle">BRAIDED DELTA AQUEDUCT</span>
+        <span id="hud-level" class="hud-subtitle">LEVEL 1 — BRAIDED DELTA</span>
       </div>
 
       <div class="hud-metrics">
@@ -33,12 +33,82 @@
       <div class="hud-controls">
         <button id="btn-pause" class="hud-btn" title="Space: Pause/Resume">PAUSE</button>
         <button id="btn-reset" class="hud-btn" title="R: Reset Valves">RESET</button>
+        <button id="btn-menu" class="hud-btn" title="Return to Main Menu">MENU</button>
       </div>
     </header>
 
     <main class="viewport-wrap">
       <canvas id="game-canvas"></canvas>
-      <div class="hud-footer">
+
+      <!-- Main Menu Overlay -->
+      <div id="main-menu" class="menu-overlay">
+        <div class="menu-card">
+          <div class="menu-badge">ORBITAL AQUEDUCT SYSTEM</div>
+          <h2 class="menu-title">HYDRA COLLIMATOR</h2>
+          <p class="menu-tagline">Route glowing plasma-water through the braided space delta.</p>
+
+          <div class="menu-buttons">
+            <button id="btn-play" class="menu-btn primary">PLAY GAME</button>
+            <button id="btn-levels" class="menu-btn">LEVEL SELECTION</button>
+            <button id="btn-instructions" class="menu-btn">INSTRUCTIONS</button>
+            <button id="btn-sound" class="menu-btn">SOUND: ON</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Modal -->
+      <div id="instructions-modal" class="menu-overlay hidden">
+        <div class="modal-card">
+          <h3 class="modal-title">GAME CONTROLS</h3>
+          <div class="controls-list">
+            <div class="control-row">
+              <span class="control-key">MOUSE</span>
+              <span class="control-desc">Hover over junction valves and click to toggle channel flow.</span>
+            </div>
+            <div class="control-row">
+              <span class="control-key"><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></span>
+              <span class="control-desc">Cycle through junction valves.</span>
+            </div>
+            <div class="control-row">
+              <span class="control-key"><kbd>Enter</kbd></span>
+              <span class="control-desc">Toggle the currently selected valve.</span>
+            </div>
+            <div class="control-row">
+              <span class="control-key"><kbd>Space</kbd></span>
+              <span class="control-desc">Pause or resume particle flow.</span>
+            </div>
+            <div class="control-row">
+              <span class="control-key"><kbd>R</kbd></span>
+              <span class="control-desc">Reset all valves to active state.</span>
+            </div>
+          </div>
+          <button id="btn-close-instructions" class="menu-btn primary">BACK TO MENU</button>
+        </div>
+      </div>
+
+      <!-- Level Selection Modal -->
+      <div id="levels-modal" class="menu-overlay hidden">
+        <div class="modal-card">
+          <h3 class="modal-title">LEVEL SELECTION</h3>
+          <div class="levels-grid">
+            <button class="level-btn" data-level="1">
+              <span class="level-num">LEVEL 1</span>
+              <span class="level-name">Braided Delta</span>
+            </button>
+            <button class="level-btn" data-level="2">
+              <span class="level-num">LEVEL 2</span>
+              <span class="level-name">Twin Conduits</span>
+            </button>
+            <button class="level-btn" data-level="3">
+              <span class="level-num">LEVEL 3</span>
+              <span class="level-name">Collimator Core</span>
+            </button>
+          </div>
+          <button id="btn-close-levels" class="menu-btn">BACK TO MENU</button>
+        </div>
+      </div>
+
+      <div id="hud-footer" class="hud-footer hidden">
         <span><strong>MOUSE:</strong> Hover &amp; Click junction valves to route flow</span>
         <span class="sep">|</span>
         <span><strong>KEYBOARD:</strong> <kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Select Valve · <kbd>Enter</kbd> Toggle · <kbd>Space</kbd> Pause · <kbd>R</kbd> Reset</span>

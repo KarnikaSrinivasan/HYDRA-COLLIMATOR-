@@ -2,11 +2,31 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
 
+  const hudBar = document.getElementById("hud-bar");
+  const hudFooter = document.getElementById("hud-footer");
+  const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
   const activeChannelsEl = document.getElementById("active-channels");
   const particleCountEl = document.getElementById("particle-count");
   const btnPause = document.getElementById("btn-pause");
   const btnReset = document.getElementById("btn-reset");
+  const btnMenu = document.getElementById("btn-menu");
+
+  // Menu elements
+  const mainMenu = document.getElementById("main-menu");
+  const instructionsModal = document.getElementById("instructions-modal");
+  const levelsModal = document.getElementById("levels-modal");
+  const btnPlay = document.getElementById("btn-play");
+  const btnLevels = document.getElementById("btn-levels");
+  const btnInstructions = document.getElementById("btn-instructions");
+  const btnSound = document.getElementById("btn-sound");
+  const btnCloseInstructions = document.getElementById("btn-close-instructions");
+  const btnCloseLevels = document.getElementById("btn-close-levels");
+  const levelBtns = document.querySelectorAll(".level-btn");
+
+  let soundEnabled = true;
+  let inMenu = true;
+  let currentLevel = 1;
 
   let width = 0;
   let height = 0;
@@ -407,12 +427,110 @@
     }
   });
 
+  function playClickSound() {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ac = new AudioCtx();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, ac.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ac.currentTime + 0.06);
+      gain.gain.setValueAtTime(0.08, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
+      osc.stop(ac.currentTime + 0.08);
+    } catch (_) {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
+
+  function startLevel(level) {
+    playClickSound();
+    currentLevel = level;
+    inMenu = false;
+    mainMenu.classList.add("hidden");
+    levelsModal.classList.add("hidden");
+    instructionsModal.classList.add("hidden");
+    hudBar.classList.remove("hidden");
+    hudFooter.classList.remove("hidden");
+
+    const levelNames = {
+      1: "LEVEL 1 — BRAIDED DELTA",
+      2: "LEVEL 2 — TWIN CONDUITS",
+      3: "LEVEL 3 — COLLIMATOR CORE",
+    };
+    hudLevelEl.textContent = levelNames[level] || `LEVEL ${level}`;
+    resetAll();
+    resize();
+  }
+
+  function showMainMenu() {
+    playClickSound();
+    inMenu = true;
+    hudBar.classList.add("hidden");
+    hudFooter.classList.add("hidden");
+    instructionsModal.classList.add("hidden");
+    levelsModal.classList.add("hidden");
+    mainMenu.classList.remove("hidden");
+    resize();
+  }
+
+  btnPlay.addEventListener("click", () => startLevel(1));
+
+  btnInstructions.addEventListener("click", () => {
+    playClickSound();
+    mainMenu.classList.add("hidden");
+    instructionsModal.classList.remove("hidden");
+  });
+
+  btnCloseInstructions.addEventListener("click", () => {
+    playClickSound();
+    instructionsModal.classList.add("hidden");
+    mainMenu.classList.remove("hidden");
+  });
+
+  btnLevels.addEventListener("click", () => {
+    playClickSound();
+    mainMenu.classList.add("hidden");
+    levelsModal.classList.remove("hidden");
+  });
+
+  btnCloseLevels.addEventListener("click", () => {
+    playClickSound();
+    levelsModal.classList.add("hidden");
+    mainMenu.classList.remove("hidden");
+  });
+
+  levelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.level) || 1;
+      startLevel(lvl);
+    });
+  });
+
+  btnSound.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    btnSound.textContent = soundEnabled ? "SOUND: ON" : "SOUND: OFF";
+    if (soundEnabled) playClickSound();
+  });
+
+  btnMenu.addEventListener("click", showMainMenu);
+
   btnPause.addEventListener("click", () => {
+    playClickSound();
     paused = !paused;
     btnPause.textContent = paused ? "RESUME" : "PAUSE";
   });
 
-  btnReset.addEventListener("click", resetAll);
+  btnReset.addEventListener("click", () => {
+    playClickSound();
+    resetAll();
+  });
 
   window.addEventListener("resize", resize);
 
