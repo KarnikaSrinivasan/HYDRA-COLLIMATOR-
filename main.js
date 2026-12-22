@@ -10,8 +10,12 @@
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
   const hudLevelEl = document.getElementById("hud-level");
   const flowRateEl = document.getElementById("flow-rate");
+  const chuteARateEl = document.getElementById("chute-a-rate");
+  const chuteBRateEl = document.getElementById("chute-b-rate");
+  const balanceStatusEl = document.getElementById("balance-status");
   const activeChannelsEl = document.getElementById("active-channels");
   const alignmentStatusEl = document.getElementById("alignment-status");
+  const levelProgressEl = document.getElementById("level-progress");
   const particleCountEl = document.getElementById("particle-count");
   const btnPause = document.getElementById("btn-pause");
   const btnReset = document.getElementById("btn-reset");
@@ -822,8 +826,22 @@
     activeChannelsEl.textContent = `${activeCount} / ${channelDefs.length}`;
     const pct = Math.round((activeCount / channelDefs.length) * 100);
     flowRateEl.textContent = `${pct}%`;
+
+    const { chuteA, chuteB, balanced } = computeChuteSupplies();
+    if (chuteARateEl) chuteARateEl.textContent = `${chuteA}%`;
+    if (chuteBRateEl) chuteBRateEl.textContent = `${chuteB}%`;
+    if (balanceStatusEl) {
+      balanceStatusEl.textContent = balanced ? "BALANCED" : "UNBALANCED";
+      balanceStatusEl.style.color = balanced ? "#00ffaa" : "#fbbf24";
+    }
+
+    const alignedCount = targetApertures.filter((ap) => ap.aligned).length;
+    if (levelProgressEl) {
+      levelProgressEl.textContent = `${alignedCount} / ${targetApertures.length}`;
+    }
+
     if (alignmentStatusEl) {
-      const anyAligned = targetApertures.some((ap) => ap.aligned);
+      const anyAligned = alignedCount > 0;
       alignmentStatusEl.textContent = anyAligned ? "ALIGNED" : "MISALIGNED";
       alignmentStatusEl.style.color = anyAligned ? "#00ffaa" : "#ff6b6b";
 

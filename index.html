@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HYDRA COLLIMATOR — 2D Aqueduct Environment</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
   <div id="app">
     <header id="hud-bar" class="hud-bar hidden">
@@ -17,16 +19,32 @@
 
       <div class="hud-metrics">
         <div class="metric">
-          <span class="metric-label">FLOW RATE</span>
+          <span class="metric-label">PARTICLE SUPPLY</span>
           <span id="flow-rate" class="metric-value">100%</span>
         </div>
         <div class="metric">
-          <span class="metric-label">ACTIVE CHANNELS</span>
-          <span id="active-channels" class="metric-value">6 / 6</span>
+          <span class="metric-label">CHUTE A</span>
+          <span id="chute-a-rate" class="metric-value">100%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">CHUTE B</span>
+          <span id="chute-b-rate" class="metric-value">0%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">DISTRIBUTION</span>
+          <span id="balance-status" class="metric-value">BALANCED</span>
         </div>
         <div class="metric">
           <span class="metric-label">ALIGNMENT</span>
           <span id="alignment-status" class="metric-value">MISALIGNED</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">PROGRESS</span>
+          <span id="level-progress" class="metric-value">0 / 1</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">ACTIVE CHANNELS</span>
+          <span id="active-channels" class="metric-value">6 / 6</span>
         </div>
         <div class="metric">
           <span class="metric-label">PARTICLES</span>
@@ -114,7 +132,8 @@
 
       <div id="level1-guide" class="guide-box hidden">
         <div class="guide-title">LEVEL 1 — BEGINNER GUIDE</div>
-        <div class="guide-step"><strong>1. Move:</strong> Drag Collimator or use <kbd>WASD</kbd> / <kbd>Arrows</kbd></div>
+        <div class="guide-step"><strong>1. Move:</strong> Drag Collimator or use <kbd>WASD</kbd> / <kbd>Arrows</kbd>
+        </div>
         <div class="guide-step"><strong>2. Rotate:</strong> Drag front handle or press <kbd>Q</kbd> / <kbd>E</kbd></div>
         <div class="guide-step"><strong>3. Align:</strong> Aim the beam into the glowing Target Aperture</div>
       </div>
@@ -134,11 +153,13 @@
       <div id="hud-footer" class="hud-footer hidden">
         <span><strong>MOUSE:</strong> Drag Collimator / Handle to Move &amp; Rotate</span>
         <span class="sep">|</span>
-        <span><strong>KEYBOARD:</strong> <kbd>WASD</kbd> / <kbd>Arrows</kbd> Move · <kbd>Q</kbd><kbd>E</kbd> Rotate · <kbd>Space</kbd> Pause · <kbd>R</kbd> Reset</span>
+        <span><strong>KEYBOARD:</strong> <kbd>WASD</kbd> / <kbd>Arrows</kbd> Move · <kbd>Q</kbd><kbd>E</kbd> Rotate ·
+          <kbd>Space</kbd> Pause · <kbd>R</kbd> Reset</span>
       </div>
     </main>
   </div>
 
   <script src="main.js"></script>
 </body>
+
 </html>
